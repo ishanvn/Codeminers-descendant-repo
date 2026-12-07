@@ -627,17 +627,21 @@ input, textarea, select { font-family: inherit; }
   white-space: nowrap;
 }
 
-.badge-gold  { background: rgba(243,156,18,0.15); border: 1px solid rgba(243,156,18,0.35); color: var(--magma-primary); }
-.badge-blue  { background: rgba(52,152,219,0.15); border: 1px solid rgba(52,152,219,0.35); color: #74b9e8; }
-.badge-green { background: rgba(46,204,113,0.15); border: 1px solid rgba(46,204,113,0.35); color: #55d98d; }
-.badge-purple { background: rgba(155,89,182,0.15); border: 1px solid rgba(155,89,182,0.35); color: #c39bd3; }
-.badge-muted { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: var(--text-muted); }
+.badge-gold  { background: rgba(180, 114, 0, 0.12); border: 1px solid rgba(180, 114, 0, 0.42); color: #92400e; }
+.badge-blue  { background: rgba(29, 78, 216, 0.12); border: 1px solid rgba(29, 78, 216, 0.38); color: #1e40af; }
+.badge-green { background: rgba(21, 128, 61, 0.12); border: 1px solid rgba(21, 128, 61, 0.45); color: #14532d; }
+.badge-purple { background: rgba(126, 34, 206, 0.12); border: 1px solid rgba(126, 34, 206, 0.38); color: #6b21a8; }
+.badge-muted { background: rgba(15, 23, 42, 0.06); border: 1px solid rgba(15, 23, 42, 0.18); color: var(--text-muted); }
 .badge-locked {
   background: rgba(180, 83, 9, 0.12);
   border: 1px solid rgba(180, 83, 9, 0.38);
   color: #9a3412;
 }
-body.theme-inverted .badge-gold { color: var(--gold-light); }
+body.theme-inverted .badge-gold { background: rgba(243, 156, 18, 0.16); border-color: rgba(243, 156, 18, 0.4); color: var(--gold-light); }
+body.theme-inverted .badge-blue { background: rgba(52, 152, 219, 0.16); border-color: rgba(52, 152, 219, 0.42); color: #7cc4fa; }
+body.theme-inverted .badge-green { background: rgba(34, 197, 94, 0.16); border-color: rgba(74, 222, 128, 0.42); color: #86efac; }
+body.theme-inverted .badge-purple { background: rgba(155, 89, 182, 0.18); border-color: rgba(155, 89, 182, 0.42); color: #d2b4de; }
+body.theme-inverted .badge-muted { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.18); color: var(--text-muted); }
 body.theme-inverted .badge-locked {
   background: rgba(245, 158, 11, 0.16);
   border-color: rgba(245, 158, 11, 0.4);
@@ -980,12 +984,17 @@ body.theme-inverted .btn-gold.btn-locked {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: rgba(52,152,219,0.12);
-  border: 1px solid rgba(52,152,219,0.25);
-  color: #74b9e8;
+  background: rgba(29, 78, 216, 0.12);
+  border: 1px solid rgba(29, 78, 216, 0.32);
+  color: #1d4ed8;
   font-size: 14px;
   margin-top: 4px;
   transition: var(--transition-fast);
+}
+body.theme-inverted .team-social-btn {
+  background: rgba(52, 152, 219, 0.15);
+  border-color: rgba(52, 152, 219, 0.35);
+  color: #7cc4fa;
 }
 
 .team-social-btn:hover {
