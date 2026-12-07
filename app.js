@@ -18,10 +18,10 @@ if (typeof firebaseConfig !== 'undefined') {
   firebase.initializeApp(firebaseConfig);
 }
 const auth = firebase.auth();
-const db = firebase.firestore();
+const db = typeof firebase.firestore === 'function' ? firebase.firestore() : null;
 
-const SUPABASE_URL = 'https://omxgqhwogkihrdnlonoq.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_UGnbbIMZrz-jZvLN8pS7jw_1LGAp3HP';
+const SUPABASE_URL = 'https://eojgaytffidifjzvblkx.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_1BKmKltHPRECKUw5F5FZuA_nIqJ-cA7';
 const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 // ─────────────────────────────────────────────
@@ -74,6 +74,7 @@ const DOM = {
 // ─────────────────────────────────────────────
 let isSignUp = false;
 let isLoading = false;
+let isOAuthInProgress = false;
 
 // ─────────────────────────────────────────────
 // Particles System
@@ -596,121 +597,85 @@ DOM.authForm.addEventListener('submit', async (e) => {
   }
 });
 
-// Helper to ensure profile exists and has a validated Full Name (requires user input if missing)
+// Single fast upsert raced with a short timeout so OAuth redirect stays instantaneous;
+// portal.html onboarding safely collects/completes any missing profile details.
 async function ensureProfileWithFullName(user) {
+  if (!user || !supabaseClient) return true;
   try {
-    const { data: profile, error: fetchError } = await supabaseClient
+    const upsertPromise = supabaseClient
       .from('profiles')
-      .select('*')
-      .eq('id', user.uid)
-      .maybeSingle();
-
-    if (fetchError) throw fetchError;
-
-    let fullName = (profile && profile.full_name) ? profile.full_name.trim() : '';
-    let dbUsername = (profile && profile.username) ? profile.username.trim() : '';
-
-    let needsUpsert = false;
-
-    if (!dbUsername) {
-      while (!dbUsername) {
-        let input = prompt("Enter your Username (letters, numbers, underscores only):");
-        if (input === null) {
-          await auth.signOut();
-          return false;
-        }
-        input = input.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-        if (!input) {
-          alert("Username is required and must contain valid characters.");
-          continue;
-        }
-        
-        const { data: existing, error: err } = await supabaseClient
-          .from('profiles')
-          .select('id')
-          .eq('username', input)
-          .maybeSingle();
-          
-        if (existing && existing.id !== user.uid) {
-          alert("That username is already taken. Please choose another.");
-        } else {
-          dbUsername = input;
-        }
-      }
-      needsUpsert = true;
-    }
-
-    if (!fullName) {
-      fullName = prompt("Enter your Full Name (NOTE: You cannot change this later. For corrections, contact support at codeminerscommunity@gmail.com):");
-      while (!fullName || !fullName.trim()) {
-        if (fullName === null) {
-          await auth.signOut();
-          return false;
-        }
-        fullName = prompt("Full Name is required. Enter your Full Name (NOTE: You cannot change this later. For corrections, contact support at codeminerscommunity@gmail.com):");
-      }
-      fullName = fullName.trim();
-      needsUpsert = true;
-    }
-
-    if (needsUpsert) {
-      // Upsert the profile record
-      const { error: upsertError } = await supabaseClient
-        .from('profiles')
-        .upsert({
+      .upsert(
+        {
           id: user.uid,
           email: user.email || '',
-          full_name: fullName,
-          username: dbUsername,
-          created_at: profile ? profile.created_at : new Date().toISOString()
-        });
-
-      if (upsertError) throw upsertError;
-
-      // Sync display name in Firebase Auth
-      await user.updateProfile({ displayName: fullName });
+          created_at: new Date().toISOString()
+        },
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
+    const timeoutPromise = new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), 1500));
+    const res = await Promise.race([upsertPromise, timeoutPromise]);
+    if (res && res.error) {
+      console.warn('Non-blocking profile pre-create warning:', res.error);
     }
     return true;
   } catch (err) {
-    console.error("Error verifying profile:", err);
-    throw err;
+    console.warn('Non-blocking profile pre-create exception:', err);
+    return true;
   }
 }
 
 // ─────────────────────────────────────────────
 // Firebase Auth — Google Sign-In
 // ─────────────────────────────────────────────
+const originalGoogleBtnHtml = DOM.btnGoogle ? DOM.btnGoogle.innerHTML : '';
+
+function setGoogleButtonBusy(busy) {
+  if (!DOM.btnGoogle) return;
+  DOM.btnGoogle.disabled = busy;
+  DOM.btnGoogle.style.opacity = busy ? '0.75' : '1';
+  DOM.btnGoogle.style.cursor = busy ? 'wait' : 'pointer';
+  DOM.btnGoogle.innerHTML = busy
+    ? '<span>Signing in with Google...</span>'
+    : originalGoogleBtnHtml;
+}
+
 DOM.btnGoogle.addEventListener('click', async () => {
+  if (isLoading || isOAuthInProgress) return;
+  isOAuthInProgress = true;
+  setGoogleButtonBusy(true);
+
   const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
   try {
     const userCredential = await auth.signInWithPopup(provider);
     const user = userCredential.user;
-    
-    const success = await ensureProfileWithFullName(user);
-    if (!success) {
-      showMessage('Login cancelled. Full name is required.');
-      return;
-    }
-
-    showMessage('Signed in with Google!', 'success');
-    setTimeout(() => {
-      window.location.href = 'portal.html';
-    }, 800);
+    await ensureProfileWithFullName(user);
+    showMessage('Signed in with Google! Redirecting...', 'success');
+    window.location.replace('portal.html');
   } catch (error) {
-    if (error.code !== 'auth/popup-closed-by-user') {
-      showMessage(error.message);
+    if (error && (error.code === 'auth/popup-blocked' || error.code === 'auth/operation-not-supported-in-this-environment')) {
+      showMessage('Opening Google Sign-In...', 'success');
+      try {
+        await auth.signInWithRedirect(provider);
+        return;
+      } catch (redirErr) {
+        showMessage(redirErr.message || 'Google Sign-In failed.');
+      }
+    } else if (error && error.code !== 'auth/popup-closed-by-user' && error.code !== 'auth/cancelled-popup-request') {
+      showMessage(error.message || 'Google Sign-In failed.');
     }
+    isOAuthInProgress = false;
+    setGoogleButtonBusy(false);
   }
 });
-
-
 
 // ─────────────────────────────────────────────
 // Auth State Observer
 // ─────────────────────────────────────────────
 auth.onAuthStateChanged((user) => {
-  if (user && (window.location.pathname.endsWith('index.html') || window.location.pathname.endsWith('/'))) {
-    window.location.href = 'portal.html';
+  if (user && !isOAuthInProgress && (window.location.pathname.endsWith('index.html') || window.location.pathname.endsWith('/'))) {
+    window.location.replace('portal.html');
   }
 });
 

@@ -83,6 +83,8 @@ html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 body {
@@ -125,19 +127,19 @@ img { max-width: 100%; display: block; }
 
 /* ---------- Interactive Network Background & Glow ---------- */
 .glow {
-  position: absolute;
+  position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 700px;
-  height: 700px;
+  width: min(700px, 100vw);
+  height: min(700px, 100vw);
   background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.4) 30%, rgba(255, 255, 255, 0) 60%);
   z-index: 1;
   pointer-events: none;
 }
 
 #network-canvas {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 0;
   width: 100%;
@@ -150,16 +152,19 @@ img { max-width: 100%; display: block; }
 .glass-container {
   position: relative;
   margin: 40px auto 30px auto;
-  padding: 18px 50px;
+  padding: 18px 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 14px;
   white-space: nowrap;
   z-index: 10;
   
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(4px) saturate(140%);
+  -webkit-backdrop-filter: blur(4px) saturate(140%);
   border-radius: 60px; 
-  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
   
   box-shadow: 
     inset 3px 5px 12px rgba(255, 255, 255, 0.25),
@@ -194,6 +199,16 @@ img { max-width: 100%; display: block; }
   z-index: -1;
 }
 
+.hero-brand-logo {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 8px;
+  flex-shrink: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
 .glass-container h1 {
   margin: 0;
   color: #111111;
@@ -211,7 +226,7 @@ img { max-width: 100%; display: block; }
 /* ---------- Scene ---------- */
 .scene {
   position: relative;
-  z-index: 1;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -322,12 +337,12 @@ img { max-width: 100%; display: block; }
   width: 100%;
   max-width: 440px;
   padding: var(--space-2xl);
-  background: rgba(255, 255, 255, 0.015);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--pure-white); /* Ensure all text inside card is white */
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: var(--radius-xl);
-  backdrop-filter: blur(6px) saturate(240%) url(#glassRefraction);
-  -webkit-backdrop-filter: blur(6px) saturate(240%);
+  backdrop-filter: blur(5px) saturate(140%);
+  -webkit-backdrop-filter: blur(5px) saturate(140%);
   box-shadow: 
     inset 0 1px 1px rgba(255,255,255,0.22),
     inset 0 -1px 1px rgba(0,0,0,0.25),
@@ -727,15 +742,33 @@ img { max-width: 100%; display: block; }
   text-align: center;
   padding: var(--space-xl);
   font-size: var(--fs-xs);
-  color: rgba(255, 255, 255, 0.3);
+  color: rgba(17, 17, 17, 0.55);
   letter-spacing: 0.04em;
   background: transparent;
 }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 640px) {
+  .glass-container {
+    margin: 24px auto 16px auto;
+    padding: 14px 24px;
+    gap: 10px;
+    max-width: calc(100vw - 32px);
+    backdrop-filter: blur(3.5px) saturate(135%);
+    -webkit-backdrop-filter: blur(3.5px) saturate(135%);
+  }
+
+  .hero-brand-logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .glass-container h1 {
+    font-size: clamp(1.45rem, 6.5vw, 2.15rem);
+  }
+
   .hero {
-    padding: var(--space-2xl) var(--space-md) var(--space-lg);
+    padding: var(--space-xl) var(--space-md) var(--space-md);
   }
 
   .hero__title {
@@ -743,16 +776,45 @@ img { max-width: 100%; display: block; }
   }
 
   .auth-section {
-    padding: var(--space-xl) var(--space-md);
+    padding: var(--space-md) var(--space-md) var(--space-xl);
   }
 
   .glass-card {
     padding: var(--space-xl) var(--space-lg);
     border-radius: var(--radius-lg);
+    backdrop-filter: blur(3.5px) saturate(135%);
+    -webkit-backdrop-filter: blur(3.5px) saturate(135%);
+  }
+
+  .input-field {
+    font-size: 16px;
+    min-height: 46px;
+  }
+
+  .password-toggle {
+    min-width: 40px;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-primary, .btn-oauth {
+    min-height: 46px;
   }
 }
 
 @media (max-width: 380px) {
+  .glass-container {
+    padding: 12px 18px;
+    gap: 8px;
+  }
+
+  .hero-brand-logo {
+    width: 26px;
+    height: 26px;
+  }
+
   .glass-card {
     padding: var(--space-lg) var(--space-md);
   }

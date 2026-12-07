@@ -15,8 +15,8 @@ document.addEventListener('contextmenu', function (e) { e.preventDefault(); retu
 'use strict';
 
 // Supabase Configuration
-const SUPABASE_URL = 'https://omxgqhwogkihrdnlonoq.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_UGnbbIMZrz-jZvLN8pS7jw_1LGAp3HP';
+const SUPABASE_URL = 'https://eojgaytffidifjzvblkx.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_1BKmKltHPRECKUw5F5FZuA_nIqJ-cA7';
 const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 // Global fallback helpers if not defined in portal.html
@@ -66,6 +66,22 @@ window.decryptData = window.decryptData || function(cipherText, uid) {
   }
 };
 
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeHttpUrl(url) {
+  const trimmed = String(url || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return '';
+}
+
 
 // Global reference for the logged in user's profile database document
 let currentUserDoc = null;
@@ -100,6 +116,9 @@ function navigate(page) {
   if (page === 'teams' && typeof syncTeamSection === 'function') {
     syncTeamSection();
   }
+  if ((page === 'registration' || page === 'home') && typeof syncUserRegistrations === 'function') {
+    syncUserRegistrations();
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -107,6 +126,7 @@ function navigate(page) {
 // ─────────────────────────────────────────────────────────────
 function playSectionAnimation(page) {
   if (typeof gsap === 'undefined') return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const section = document.getElementById('sec-' + page);
   if (!section) return;
 
@@ -162,10 +182,11 @@ function playSectionAnimation(page) {
 // EMBER PARTICLE SYSTEM
 // ─────────────────────────────────────────────────────────────
 function initEmbers() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const container = document.getElementById('embers');
   if (!container) return;
 
-  const EMBER_COUNT = window.innerWidth < 768 ? 8 : 40;
+  const EMBER_COUNT = window.innerWidth < 768 ? 6 : 40;
 
   for (let i = 0; i < EMBER_COUNT; i++) {
     const ember = document.createElement('div');
@@ -213,7 +234,7 @@ function showToast(message, type = 'success', duration = 3500) {
     ? '<i class="fa-solid fa-circle-xmark"></i>'
     : '<i class="fa-solid fa-circle-info"></i>';
 
-  toast.innerHTML = `${icon} <span>${message}</span>`;
+  toast.innerHTML = `${icon} <span>${escapeHtml(message)}</span>`;
   container.appendChild(toast);
 
   // Trigger entrance
@@ -277,72 +298,506 @@ function switchEventsTab(tab, btn) {
 // ─────────────────────────────────────────────────────────────
 // REGISTRATION & EVENTS FLOW
 // ─────────────────────────────────────────────────────────────
-const DEFAULT_EVENT_IDS = {
-  'Ideackathon': 'd4444444-4444-4444-4444-444444444444',
-  'Appdevelopment workshop': 'e5555555-5555-5555-5555-555555555555',
-  'CodeMiners Hackathon 2026': 'a1111111-1111-1111-1111-111111111111',
-  'Pre-Hackthon': 'b2222222-2222-2222-2222-222222222222',
-  'CodeMiners Orientation': 'c3333333-3333-3333-3333-333333333333'
-};
+// Environment & Registration Controls
+// Preview opens Cyber Security Basics for isolated testing while main remains locked.
+const IS_PREVIEW_ENV = typeof window !== 'undefined' && (
+  window.location.hostname.includes('--preview-')
+  || window.location.hostname === 'localhost'
+  || window.location.hostname === '127.0.0.1'
+);
+const REGISTRATION_OPEN_EVENTS = IS_PREVIEW_ENV ? new Set(['Cyber Security Basics']) : new Set();
+const ORGANIZER_EMAILS = new Set(['ishanvn09@gmail.com', 'bavikadic@gmail.com']);
+
+const resolvedEventCache = {};
+const resolvedEventById = {};
+const eventSeatStatusCache = {};
+
+function isEventActiveForCurrentEnv(evRecord) {
+  if (!evRecord || !evRecord.id) return false;
+  if (evRecord.is_active !== false) return true;
+  return IS_PREVIEW_ENV && REGISTRATION_OPEN_EVENTS.has(evRecord.title);
+}
+
+/**
+ * Checks whether registration is open for an event in the current environment,
+ * allowing preview testing while main opens live as soon as events.is_active becomes true.
+ */
+function isEventRegistrationOpen(eventName = 'Cyber Security Basics') {
+  const key = (eventName || '').trim();
+  if (!key) return false;
+  if (IS_PREVIEW_ENV && REGISTRATION_OPEN_EVENTS.has(key)) return true;
+  const evRecord = resolvedEventCache[key];
+  return isEventActiveForCurrentEnv(evRecord);
+}
+
+async function syncEventSeatStatus(eventName = 'Cyber Security Basics') {
+  if (typeof supabaseClient === 'undefined') return null;
+  const evRecord = await resolveEventRecord(eventName);
+  if (!evRecord || !evRecord.id) return null;
+
+  try {
+    const { data, error } = await supabaseClient.rpc('get_event_seat_status', {
+      p_event_id: evRecord.id
+    });
+    if (error) {
+      console.warn('Could not fetch live seat count:', error);
+      return null;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (row) {
+      eventSeatStatusCache[evRecord.id] = row;
+      eventSeatStatusCache[evRecord.title] = row;
+      renderSeatBadges(row);
+      return row;
+    }
+  } catch (err) {
+    console.warn('Seat count fetch exception:', err);
+  }
+  return null;
+}
+
+function renderSeatBadges(seatInfo) {
+  if (!seatInfo || seatInfo.max_capacity == null) return;
+  const maxCap = Number(seatInfo.max_capacity);
+  const remaining = Math.max(0, Number(seatInfo.remaining_seats ?? maxCap));
+  const isFull = remaining <= 0;
+  const isLow = remaining > 0 && remaining <= 40;
+
+  const badgeClass = isFull ? 'badge badge-locked' : (isLow ? 'badge badge-amber' : 'badge badge-green');
+  const homeHtml = isFull
+    ? `<i class="fa-solid fa-ban"></i> HOUSE FULL (${maxCap}/${maxCap})`
+    : `<i class="fa-solid fa-chair"></i> ${remaining} / ${maxCap} Seats Left`;
+  const step1Html = isFull
+    ? `<i class="fa-solid fa-ban"></i> SEATS FULL (${maxCap}/${maxCap})`
+    : `<i class="fa-solid fa-chair"></i> ${remaining} / ${maxCap} Seats Left`;
+
+  const homePill = document.getElementById('home-cybersec-seats-pill');
+  if (homePill) {
+    homePill.className = badgeClass;
+    homePill.innerHTML = homeHtml;
+  }
+  const optPill = document.getElementById('opt-seats-cyber_security_basics');
+  if (optPill) {
+    optPill.className = badgeClass;
+    optPill.innerHTML = step1Html;
+  }
+}
+
+async function resolveEventRecord(eventName, forceRefresh = false) {
+  if (!eventName || typeof supabaseClient === 'undefined') return null;
+  const key = eventName.trim();
+  if (!forceRefresh && resolvedEventCache[key]) return resolvedEventCache[key];
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('events')
+      .select('*')
+      .ilike('title', key)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Error looking up event in Supabase:', error);
+      return null;
+    }
+
+    if (data && data.id) {
+      resolvedEventCache[key] = data;
+      resolvedEventCache[data.title] = data;
+      resolvedEventById[data.id] = data;
+      return data;
+    }
+  } catch (e) {
+    console.error('Exception resolving event from Supabase:', e);
+  }
+  return null;
+}
 
 async function getEventId(eventName) {
-  if (!eventName) return DEFAULT_EVENT_IDS['Ideackathon'];
-  if (DEFAULT_EVENT_IDS[eventName]) return DEFAULT_EVENT_IDS[eventName];
+  const ev = await resolveEventRecord(eventName);
+  return ev ? ev.id : null;
+}
+
+let userRegistrationsMap = {};
+let userRegistrationsById = {};
+
+async function syncUserRegistrations() {
+  const user = window.currentUser;
+  if (!user || typeof supabaseClient === 'undefined') return userRegistrationsMap;
+
   try {
-    const { data } = await supabaseClient
-      .from('events')
-      .select('id')
-      .ilike('title', eventName.trim())
-      .maybeSingle();
-    return data ? data.id : (DEFAULT_EVENT_IDS[eventName] || null);
-  } catch (e) {
-    return DEFAULT_EVENT_IDS[eventName] || null;
+    const [{ data: eventsData }, { data: regData, error }] = await Promise.all([
+      supabaseClient.from('events').select('*'),
+      supabaseClient
+        .from('registrations')
+        .select('*')
+        .eq('user_id', user.uid)
+        .order('created_at', { ascending: false })
+    ]);
+
+    (eventsData || []).forEach(ev => {
+      if (ev && ev.id) {
+        resolvedEventById[ev.id] = ev;
+        if (ev.title) resolvedEventCache[ev.title.trim()] = ev;
+      }
+    });
+
+    if (error) {
+      console.warn('Could not sync user registrations:', error);
+      return userRegistrationsMap;
+    }
+
+    const nextMap = {};
+    const nextById = {};
+    (regData || []).forEach(row => {
+      if (row.event_id && !nextById[row.event_id]) {
+        nextById[row.event_id] = row;
+      }
+      const evObj = row.event_id ? resolvedEventById[row.event_id] : null;
+      const evName = (evObj && evObj.title) || row.event_name;
+      if (evName && !nextMap[evName]) {
+        nextMap[evName] = row;
+      }
+    });
+
+    userRegistrationsMap = nextMap;
+    userRegistrationsById = nextById;
+    await syncEventSeatStatus('Cyber Security Basics');
+    updateRegisteredEventUI();
+  } catch (err) {
+    console.warn('Error syncing user registrations:', err);
   }
+  return userRegistrationsMap;
+}
+
+function getCachedRegistrationForEvent(eventName) {
+  const evObj = eventName ? resolvedEventCache[eventName.trim()] : null;
+  if (evObj && evObj.id && userRegistrationsById[evObj.id]) {
+    return userRegistrationsById[evObj.id];
+  }
+  return userRegistrationsMap[eventName] || null;
+}
+
+async function openRegistrationDetailsFromDB(eventName) {
+  const user = window.currentUser;
+  if (!user || typeof supabaseClient === 'undefined') return false;
+
+  const evRecord = await resolveEventRecord(eventName || selectedEvent || 'Cyber Security Basics');
+  if (!evRecord || !evRecord.id) {
+    showToast(`Event "${eventName || selectedEvent}" was not found in the database.`, 'error', 5000);
+    return false;
+  }
+
+  try {
+    const { data: freshReg, error } = await supabaseClient
+      .from('registrations')
+      .select('*')
+      .eq('event_id', evRecord.id)
+      .eq('user_id', user.uid)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (freshReg) {
+      userRegistrationsById[evRecord.id] = freshReg;
+      userRegistrationsMap[evRecord.title] = freshReg;
+      updateRegisteredEventUI();
+      showRegistrationReceipt(freshReg, evRecord);
+      return true;
+    }
+
+    // No row in DB: clear any stale local cache
+    delete userRegistrationsById[evRecord.id];
+    delete userRegistrationsMap[evRecord.title];
+    updateRegisteredEventUI();
+    return false;
+  } catch (err) {
+    console.error('Error fetching registration from Supabase:', err);
+    showToast('Could not load saved registration details from database. Please try again.', 'error', 5000);
+    return false;
+  }
+}
+
+function resolveDisplayPin(reg) {
+  const user = window.currentUser;
+  const uid = user ? user.uid : '';
+  const raw = reg?.id_value || '';
+  if (raw && uid) {
+    if (typeof decryptIdValue === 'function' && raw.trim().startsWith('{')) {
+      const dec = decryptIdValue(raw, uid);
+      if (dec && !dec.startsWith('U2FsdGVkX1')) return dec;
+    }
+    if (raw.startsWith('U2FsdGVkX1') && typeof decryptData === 'function') {
+      const dec = decryptData(raw, uid);
+      if (dec && !dec.startsWith('U2FsdGVkX1')) return dec;
+    }
+    return raw;
+  }
+  if (currentUserDoc?.pin && uid && typeof decryptData === 'function') {
+    const profPin = decryptData(currentUserDoc.pin, uid);
+    if (profPin && !profPin.startsWith('U2FsdGVkX1')) return profPin;
+  }
+  return raw || '—';
+}
+
+function updateRegisteredEventUI() {
+  const existingReg = getCachedRegistrationForEvent('Cyber Security Basics');
+  const seatInfo = eventSeatStatusCache['Cyber Security Basics'] || null;
+  if (seatInfo) renderSeatBadges(seatInfo);
+  const isCapacityFull = Boolean(seatInfo && seatInfo.max_capacity != null && Number(seatInfo.remaining_seats) <= 0);
+
+  const homeBadge = document.getElementById('home-cybersec-status-badge');
+  const homeBtn = document.getElementById('home-cybersec-btn');
+  const optCard = document.getElementById('opt-card-cyber_security_basics');
+  const optRadio = document.querySelector('input[name="event-select"][value="cyber_security_basics"]');
+  const optStatus = document.getElementById('opt-status-cyber_security_basics');
+  const optBadge = document.getElementById('opt-badge-cyber_security_basics');
+  const step1Btn = document.getElementById('reg-step-1-btn');
+
+  if (existingReg) {
+    if (optCard) optCard.setAttribute('data-reg-open', 'true');
+    if (optRadio) { optRadio.disabled = false; optRadio.checked = true; }
+    if (homeBadge) {
+      homeBadge.className = 'badge badge-green';
+      homeBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i> ALREADY REGISTERED';
+    }
+    if (homeBtn) {
+      homeBtn.className = 'btn-gold';
+      homeBtn.innerHTML = '<i class="fa-solid fa-receipt"></i> View Registration';
+    }
+    if (optStatus) {
+      optStatus.className = 'badge badge-green';
+      optStatus.innerHTML = '<i class="fa-solid fa-circle-check"></i> ALREADY REGISTERED';
+    }
+    if (optBadge) {
+      optBadge.className = 'badge badge-green';
+      optBadge.innerHTML = '<i class="fa-solid fa-receipt"></i> VIEW DETAILS';
+    }
+    if (step1Btn) {
+      step1Btn.disabled = false;
+      step1Btn.classList.remove('btn-locked');
+      step1Btn.style.opacity = '1';
+      step1Btn.style.cursor = 'pointer';
+      step1Btn.innerHTML = '<i class="fa-solid fa-receipt"></i> VIEW REGISTRATION DETAILS';
+    }
+  } else if (isEventRegistrationOpen('Cyber Security Basics') && isCapacityFull) {
+    if (optCard) optCard.setAttribute('data-reg-open', 'false');
+    if (optRadio) { optRadio.disabled = true; optRadio.checked = false; }
+    if (homeBadge) {
+      homeBadge.className = 'badge badge-locked';
+      homeBadge.innerHTML = '<i class="fa-solid fa-ban"></i> HOUSE FULL';
+    }
+    if (homeBtn) {
+      homeBtn.className = 'btn-locked';
+      homeBtn.innerHTML = `<i class="fa-solid fa-ban"></i> All ${seatInfo.max_capacity} Seats Filled`;
+    }
+    if (optStatus) {
+      optStatus.className = 'badge badge-locked';
+      optStatus.innerHTML = '<i class="fa-solid fa-ban"></i> FULL';
+    }
+    if (optBadge) {
+      optBadge.className = 'badge badge-locked reg-event-badge';
+      optBadge.innerHTML = '<i class="fa-solid fa-ban"></i> HOUSE FULL';
+    }
+    if (step1Btn) {
+      step1Btn.disabled = true;
+      step1Btn.classList.add('btn-locked');
+      step1Btn.style.opacity = '0.7';
+      step1Btn.style.cursor = 'not-allowed';
+      step1Btn.innerHTML = `<i class="fa-solid fa-ban"></i> REGISTRATIONS FULL (${seatInfo.max_capacity}/${seatInfo.max_capacity})`;
+    }
+  } else if (isEventRegistrationOpen('Cyber Security Basics')) {
+    if (optCard) optCard.setAttribute('data-reg-open', 'true');
+    if (optRadio) { optRadio.disabled = false; optRadio.checked = true; }
+    if (homeBadge) {
+      homeBadge.className = 'badge badge-green';
+      homeBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i> REGISTRATIONS OPEN';
+    }
+    if (homeBtn) {
+      homeBtn.className = 'btn-gold';
+      homeBtn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> Register Now';
+    }
+    if (optStatus) {
+      optStatus.className = 'badge badge-green';
+      optStatus.innerHTML = '<i class="fa-solid fa-circle-check"></i> OPEN';
+    }
+    if (optBadge) {
+      optBadge.className = 'badge badge-gold reg-event-badge';
+      optBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i> SELECTED';
+    }
+    if (step1Btn) {
+      step1Btn.disabled = false;
+      step1Btn.classList.remove('btn-locked');
+      step1Btn.style.opacity = '1';
+      step1Btn.style.cursor = 'pointer';
+      step1Btn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> CONTINUE TO REGISTRATION &rarr;';
+    }
+  } else {
+    if (optCard) optCard.setAttribute('data-reg-open', 'false');
+    if (optRadio) { optRadio.disabled = true; optRadio.checked = false; }
+    if (homeBadge) {
+      homeBadge.className = 'badge badge-locked';
+      homeBadge.innerHTML = '<i class="fa-solid fa-lock"></i> COMING SOON';
+    }
+    if (homeBtn) {
+      homeBtn.className = 'btn-locked';
+      homeBtn.innerHTML = '<i class="fa-solid fa-lock"></i> Registration Locked';
+    }
+    if (optStatus) {
+      optStatus.className = 'badge badge-locked';
+      optStatus.innerHTML = '<i class="fa-solid fa-lock"></i> LOCKED';
+    }
+    if (optBadge) {
+      optBadge.className = 'badge badge-locked reg-event-badge';
+      optBadge.innerHTML = '<i class="fa-solid fa-lock"></i> LOCKED';
+    }
+    if (step1Btn) {
+      step1Btn.disabled = true;
+      step1Btn.classList.add('btn-locked');
+      step1Btn.style.opacity = '0.7';
+      step1Btn.style.cursor = 'not-allowed';
+      step1Btn.innerHTML = '<i class="fa-solid fa-lock"></i> REGISTRATIONS NOT OPEN YET';
+    }
+  }
+}
+
+let currentReceiptQRDataUrl = '';
+let currentReceiptShortId = '';
+
+async function renderReceiptEntryQR(reg, shortId) {
+  const wrap = document.getElementById('receipt-entry-pass-wrap');
+  const imgEl = document.getElementById('receipt-entry-qr');
+  if (!wrap || !imgEl) return;
+
+  if (!reg || !reg.id) {
+    wrap.style.display = 'none';
+    currentReceiptQRDataUrl = '';
+    currentReceiptShortId = '';
+    return;
+  }
+
+  const qrPayload = `CMREG:${reg.id}`;
+  currentReceiptShortId = shortId || String(reg.id).slice(0, 8).toUpperCase();
+  wrap.style.display = 'flex';
+
+  try {
+    if (typeof window.QRCode === 'function') {
+      const tempDiv = document.createElement('div');
+      tempDiv.style.display = 'none';
+      document.body.appendChild(tempDiv);
+      new window.QRCode(tempDiv, {
+        text: qrPayload,
+        width: 240,
+        height: 240,
+        colorDark: '#111418',
+        colorLight: '#ffffff',
+        correctLevel: window.QRCode.CorrectLevel ? window.QRCode.CorrectLevel.M : 0
+      });
+      const qrCanvas = tempDiv.querySelector('canvas');
+      const qrGeneratedImg = tempDiv.querySelector('img');
+      const dataUrl = qrCanvas ? qrCanvas.toDataURL('image/png') : (qrGeneratedImg ? qrGeneratedImg.src : '');
+      tempDiv.remove();
+      if (dataUrl) {
+        imgEl.src = dataUrl;
+        currentReceiptQRDataUrl = dataUrl;
+        return;
+      }
+    }
+  } catch (err) {
+    console.warn('Local QRCode render error, using fallback URL:', err);
+  }
+
+  const fallbackUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&ecc=M&margin=12&data=${encodeURIComponent(qrPayload)}`;
+  imgEl.src = fallbackUrl;
+  currentReceiptQRDataUrl = '';
+}
+
+function downloadReceiptQR() {
+  const imgEl = document.getElementById('receipt-entry-qr');
+  const src = currentReceiptQRDataUrl || (imgEl ? imgEl.src : '');
+  if (!src) {
+    showToast('Entry Pass QR is still loading.', 'info');
+    return;
+  }
+  const link = document.createElement('a');
+  link.download = `CodeMiners_EntryPass_${currentReceiptShortId || 'QR'}.png`;
+  link.href = src;
+  link.click();
+  showToast('Entry Pass QR saved!', 'success');
+}
+
+window.downloadReceiptQR = downloadReceiptQR;
+
+function showRegistrationReceipt(reg, evRecord = null) {
+  if (!reg) return;
+  const resolvedEv = evRecord || (reg.event_id ? resolvedEventById[reg.event_id] : null);
+  const eventTitle = (resolvedEv && resolvedEv.title) || reg.event_name || selectedEvent || 'Cyber Security Basics';
+  const yearLabels = { first: '1st Year', second: '2nd Year', third: '3rd Year', fourth: '4th Year' };
+  const amountVal = Number(reg.amount_paid || 0);
+  const regDateRaw = reg.registered_at || reg.created_at;
+  let formattedDate = '—';
+  if (regDateRaw) {
+    const dt = new Date(regDateRaw);
+    if (!isNaN(dt.getTime())) {
+      formattedDate = dt.toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+  }
+
+  const shortId = reg.id
+    ? 'REG-' + String(reg.id).replace(/-/g, '').slice(0, 8).toUpperCase()
+    : 'REG-CM-2026-' + String(regCount || 1).padStart(4, '0');
+
+  const rId = document.getElementById('receipt-id');
+  if (rId) rId.textContent = shortId;
+  const rEvent = document.getElementById('receipt-event');
+  if (rEvent) rEvent.textContent = eventTitle;
+  const rName = document.getElementById('receipt-name');
+  if (rName) rName.textContent = reg.full_name || '—';
+  const rEmail = document.getElementById('receipt-email');
+  if (rEmail) rEmail.textContent = reg.email || '—';
+  const rPin = document.getElementById('receipt-pin');
+  if (rPin) rPin.textContent = resolveDisplayPin(reg);
+  const rYearBranch = document.getElementById('receipt-year-branch');
+  if (rYearBranch) {
+    rYearBranch.textContent = `${yearLabels[reg.year] || reg.year || '—'} · ${reg.branch || '—'}`;
+  }
+  const rStatus = document.getElementById('receipt-status');
+  if (rStatus) {
+    rStatus.textContent = reg.payment_status === 'captured' ? 'Confirmed (Paid)' : 'Confirmed';
+  }
+  const rAmount = document.getElementById('receipt-amount');
+  if (rAmount) {
+    rAmount.textContent = amountVal > 0 ? `₹${amountVal}` : 'Free';
+  }
+  const rPayId = document.getElementById('receipt-payment-id');
+  if (rPayId) rPayId.textContent = reg.payment_id || 'free_reg';
+  const rDate = document.getElementById('receipt-date');
+  if (rDate) rDate.textContent = formattedDate;
+
+  renderReceiptEntryQR(reg, shortId);
+  setRegStep(4);
 }
 
 function getEventTableName(eventName) {
   return 'registrations';
 }
 
-let selectedEvent = 'Ideackathon';
-let selectedEventId = DEFAULT_EVENT_IDS['Ideackathon'];
+let selectedEvent = 'Cyber Security Basics';
+let selectedEventId = null;
 let regCount = 0;
 
 function calculateEventFee(eventName, teamSize = 1) {
-  const PLATFORM_FEE = 5;
-  if (eventName === 'Ideackathon') {
-    const size = Math.max(1, Math.min(5, parseInt(teamSize, 10) || 1));
-    const perPerson = 50;
-    const perPersonPlatform = 5;
-    const subtotal = perPerson * size;
-    const platformFee = perPersonPlatform * size;
-    const total = subtotal + platformFee;
-    return {
-      eventName,
-      isTeam: true,
-      perPerson,
-      perPersonPlatform,
-      perPersonTotal: perPerson + perPersonPlatform,
-      teamSize: size,
-      subtotal,
-      platformFee,
-      total,
-      description: `Ideackathon (${size} ${size === 1 ? 'member' : 'members'} · ₹50/head + ₹${PLATFORM_FEE} platform fee/head = ₹${total})`
-    };
-  } else if (eventName === 'Appdevelopment workshop') {
-    return {
-      eventName,
-      isTeam: false,
-      perPerson: 30,
-      teamSize: 1,
-      subtotal: 30,
-      platformFee: PLATFORM_FEE,
-      total: 30 + PLATFORM_FEE,
-      description: `Appdevelopment workshop (Solo @ ₹30 + ₹${PLATFORM_FEE} platform fee)`
-    };
-  } else if (eventName === 'CodeMiners Hackathon 2026') {
+  const cachedEv = eventName ? resolvedEventCache[eventName.trim()] : null;
+  if (eventName === 'CodeMiners Hackathon 2026' || (cachedEv && cachedEv.event_type === 'team')) {
     const size = Math.max(1, parseInt(teamSize, 10) || 1);
-    const perPerson = size < 5 ? 70 : 50;
+    const perPerson = eventName === 'CodeMiners Hackathon 2026'
+      ? (size < 5 ? 70 : 50)
+      : (Number(cachedEv?.fee || 0));
     const subtotal = perPerson * size;
     return {
       eventName,
@@ -352,18 +807,19 @@ function calculateEventFee(eventName, teamSize = 1) {
       subtotal,
       platformFee: 0,
       total: subtotal,
-      description: `CodeMiners Hackathon (${size} member${size > 1 ? 's' : ''} @ ₹${perPerson}/head)`
+      description: `${eventName} (${size} member${size > 1 ? 's' : ''} @ ₹${perPerson}/head)`
     };
   }
+  const feeNum = cachedEv && cachedEv.fee != null ? Number(cachedEv.fee) : 0;
   return {
     eventName,
     isTeam: false,
-    perPerson: 0,
+    perPerson: feeNum,
     teamSize: 1,
-    subtotal: 0,
+    subtotal: feeNum,
     platformFee: 0,
-    total: 0,
-    description: `${eventName} (Free Event)`
+    total: feeNum,
+    description: feeNum > 0 ? `${eventName} (₹${feeNum} Registration Fee)` : `${eventName} (Free Registration)`
   };
 }
 
@@ -393,7 +849,7 @@ function handleTeamSizeInput(input) {
   if (!input) return;
   let val = input.value;
   if (val === '') {
-    updateIdeackathonFeePreview();
+    updateTeamFeePreview();
     return;
   }
   let num = parseInt(val, 10);
@@ -403,9 +859,7 @@ function handleTeamSizeInput(input) {
     input.value = 5;
   }
   renderPendingInvites();
-  if (typeof updateIdeackathonFeePreview === 'function') {
-    updateIdeackathonFeePreview();
-  }
+  updateTeamFeePreview();
 }
 
 function handleTeamSizeBlur(input) {
@@ -417,9 +871,7 @@ function handleTeamSizeBlur(input) {
     input.value = 5;
   }
   renderPendingInvites();
-  if (typeof updateIdeackathonFeePreview === 'function') {
-    updateIdeackathonFeePreview();
-  }
+  updateTeamFeePreview();
 }
 
 function adjustTeamSize(delta) {
@@ -431,440 +883,217 @@ function adjustTeamSize(delta) {
   handleTeamSizeInput(input);
 }
 
-function updateIdeackathonFeePreview() {
-  const previewEl = document.getElementById('ideackathon-fee-calc');
-  if (!previewEl) return;
+function updateTeamFeePreview() {
+  const previewEl = document.getElementById('team-fee-calc');
+  if (!previewEl || !selectedEvent) return;
   const sizeInput = document.getElementById('r-team-size');
   const size = sizeInput ? Math.max(1, Math.min(5, parseInt(sizeInput.value, 10) || 1)) : 1;
-  const feeInfo = calculateEventFee('Ideackathon', size);
+  const feeInfo = calculateEventFee(selectedEvent, size);
+  previewEl.style.display = 'block';
   previewEl.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center;">
-      <span><strong>Team of ${size} ${size === 1 ? 'Member' : 'Members'}</strong>: ${size} × (₹50 Registration Fee + ₹${feeInfo.perPersonPlatform || 5} Platform Fee)</span>
+      <span><strong>${feeInfo.description}</strong></span>
       <span style="font-weight:800; font-size:14px; color:var(--gold-primary);">Total: ₹${feeInfo.total}</span>
     </div>
   `;
 }
 
-function selectEventOption(eventName) {
-  selectedEvent = eventName;
-  selectedEventId = DEFAULT_EVENT_IDS[eventName] || null;
+async function selectEventOption(eventName) {
+  selectedEvent = eventName || 'Cyber Security Basics';
+  const evRecord = resolvedEventCache[selectedEvent.trim()] || await resolveEventRecord(selectedEvent);
+  selectedEventId = evRecord ? evRecord.id : null;
 
-  const ideackathonCard = document.getElementById('opt-card-ideackathon');
-  const appdevCard = document.getElementById('opt-card-appdev_workshop');
-  const ideackathonBadge = document.getElementById('opt-badge-ideackathon');
-  const appdevBadge = document.getElementById('opt-badge-appdev_workshop');
-  const step1Btn = document.getElementById('reg-step-1-btn');
-  const radio = document.querySelector(`input[name="event-select"][data-event-name="${eventName}"]`);
+  if (!REGISTRATION_OPEN_EVENTS.has(selectedEvent)) {
+    const step1Btn = document.getElementById('reg-step-1-btn');
+    if (step1Btn) {
+      step1Btn.disabled = true;
+      step1Btn.classList.add('btn-locked');
+      step1Btn.innerHTML = '<i class="fa-solid fa-lock"></i> REGISTRATIONS NOT OPEN YET';
+    }
+    return;
+  }
 
-  if (radio) {
+  const radio = selectedEvent
+    ? document.querySelector(`input[name="event-select"][data-event-name="${selectedEvent}"]`)
+    : null;
+  if (radio && !radio.disabled) {
     radio.checked = true;
   }
 
-  if (eventName === 'Appdevelopment workshop') {
-    if (ideackathonCard) {
-      ideackathonCard.style.borderColor = 'rgba(240,165,0,0.25)';
-      ideackathonCard.style.background = 'rgba(240,165,0,0.02)';
-      ideackathonCard.style.boxShadow = 'none';
-      ideackathonCard.style.opacity = '0.7';
-    }
-    if (ideackathonBadge) ideackathonBadge.style.display = 'none';
-
-    if (appdevCard) {
-      appdevCard.style.borderColor = 'var(--blue-accent)';
-      appdevCard.style.background = 'rgba(33,150,243,0.12)';
-      appdevCard.style.boxShadow = '0 0 20px rgba(33,150,243,0.25)';
-      appdevCard.style.opacity = '1';
-    }
-    if (appdevBadge) {
-      appdevBadge.style.display = 'inline-flex';
-      appdevBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i> SELECTED';
-    }
-
+  const step1Btn = document.getElementById('reg-step-1-btn');
+  const existingReg = getCachedRegistrationForEvent(selectedEvent);
+  if (existingReg) {
     if (step1Btn) {
-      step1Btn.style.background = 'linear-gradient(135deg, #2196f3, #1565c0)';
-      step1Btn.style.color = '#ffffff';
-      step1Btn.style.borderColor = '#2196f3';
-      step1Btn.innerHTML = '<i class="fa-solid fa-laptop-code"></i> CONTINUE TO WORKSHOP REGISTRATION (SOLO · ₹35) &rarr;';
+      step1Btn.disabled = false;
+      step1Btn.classList.remove('btn-locked');
+      step1Btn.style.opacity = '1';
+      step1Btn.style.cursor = 'pointer';
+      step1Btn.innerHTML = '<i class="fa-solid fa-receipt"></i> VIEW REGISTRATION DETAILS';
     }
-  } else {
-    // Ideackathon / Default
-    if (appdevCard) {
-      appdevCard.style.borderColor = 'rgba(33,150,243,0.25)';
-      appdevCard.style.background = 'rgba(33,150,243,0.02)';
-      appdevCard.style.boxShadow = 'none';
-      appdevCard.style.opacity = '0.7';
-    }
-    if (appdevBadge) appdevBadge.style.display = 'none';
+    await openRegistrationDetailsFromDB(selectedEvent);
+    return;
+  }
 
-    if (ideackathonCard) {
-      ideackathonCard.style.borderColor = 'var(--gold-primary)';
-      ideackathonCard.style.background = 'rgba(240,165,0,0.08)';
-      ideackathonCard.style.boxShadow = '0 0 20px rgba(240,165,0,0.2)';
-      ideackathonCard.style.opacity = '1';
-    }
-    if (ideackathonBadge) {
-      ideackathonBadge.style.display = 'inline-flex';
-      ideackathonBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i> SELECTED';
-    }
-
-    if (step1Btn) {
-      step1Btn.style.background = 'linear-gradient(135deg, #f0a500, #c59b27)';
-      step1Btn.style.color = '#111111';
-      step1Btn.style.borderColor = '#f0a500';
-      step1Btn.innerHTML = '<i class="fa-solid fa-people-group"></i> GO TO TEAMS TO FORM SQUAD &amp; REGISTER &rarr;';
-    }
+  if (step1Btn && selectedEvent) {
+    step1Btn.disabled = false;
+    step1Btn.classList.remove('btn-locked');
+    step1Btn.style.opacity = '1';
+    step1Btn.style.cursor = 'pointer';
+    step1Btn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> CONTINUE TO REGISTRATION &rarr;';
   }
 }
 
 function renderEventSummaryBanner(eventName) {
   const bannerEl = document.getElementById('reg-event-summary-banner');
   if (!bannerEl) return;
-
-  if (eventName === 'Appdevelopment workshop') {
-    bannerEl.innerHTML = `
-      <div style="background: linear-gradient(135deg, rgba(33, 150, 243, 0.12), rgba(21, 101, 192, 0.08)); border: 1.5px solid rgba(33, 150, 243, 0.35); border-radius: 12px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; box-shadow: 0 4px 15px rgba(33,150,243,0.1);">
-        <div style="display:flex; align-items:center; gap: 14px;">
-          <div style="width: 46px; height: 46px; border-radius: 10px; background: rgba(33, 150, 243, 0.2); border: 1px solid rgba(33, 150, 243, 0.4); display: flex; align-items: center; justify-content: center; color: var(--blue-accent); font-size: 22px; flex-shrink: 0;">
-            <i class="fa-solid fa-laptop-code"></i>
-          </div>
-          <div>
-            <div style="display:flex; align-items:center; gap: 8px; flex-wrap: wrap;">
-              <span style="font-weight: 800; font-size: 16px; color: #fff;">Appdevelopment workshop</span>
-              <span class="badge badge-blue" style="font-size: 10px; padding: 2px 8px;"><i class="fa-solid fa-user"></i> SOLO WORKSHOP</span>
-              <span class="badge" style="font-size: 10px; padding: 2px 8px; background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.18); display: inline-flex; align-items: center; gap: 4px;">
-                <img src="cloud-community-logo.jpg" alt="CC" style="width: 12px; height: 12px; border-radius: 50%; object-fit: cover;"> &lt;CC&gt; Collab
-              </span>
-            </div>
-            <div style="font-size: 12.5px; color: var(--text-muted); margin-top: 3px;">
-              Hands-on Web &amp; Mobile App Engineering · <strong>Individual / Solo Registration</strong>
-            </div>
-          </div>
-        </div>
-        <div style="text-align: right;">
-          <div style="font-size: 10.5px; color: #8ec5ff; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Solo Registration Pass</div>
-          <div style="font-size: 18px; font-weight: 800; color: #fff;">₹35 <span style="font-size: 11px; font-weight: 500; color: rgba(255,255,255,0.6);">(₹30 fee + ₹5 platform fee)</span></div>
-        </div>
-      </div>
-      <div style="margin-top: 10px; background: rgba(33, 150, 243, 0.06); border: 1px solid rgba(33, 150, 243, 0.2); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: #8ec5ff; display: flex; align-items: center; gap: 10px;">
-        <i class="fa-solid fa-circle-user" style="font-size: 15px; flex-shrink: 0;"></i>
-        <span><strong>Solo Event:</strong> No team formation or invites needed. Simply fill in your details below to secure your individual workshop seat.</span>
-      </div>
-    `;
-  } else {
-    // Ideackathon banner
-    bannerEl.innerHTML = `
-      <div style="background: linear-gradient(135deg, rgba(240, 165, 0, 0.12), rgba(255, 140, 0, 0.08)); border: 1.5px solid rgba(240, 165, 0, 0.35); border-radius: 12px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; box-shadow: 0 4px 15px rgba(240,165,0,0.1);">
-        <div style="display:flex; align-items:center; gap: 14px;">
-          <div style="width: 46px; height: 46px; border-radius: 10px; background: rgba(240, 165, 0, 0.2); border: 1px solid rgba(240, 165, 0, 0.4); display: flex; align-items: center; justify-content: center; color: var(--gold-primary); font-size: 22px; flex-shrink: 0;">
-            <i class="fa-solid fa-lightbulb"></i>
-          </div>
-          <div>
-            <div style="display:flex; align-items:center; gap: 8px; flex-wrap: wrap;">
-              <span style="font-weight: 800; font-size: 16px; color: #fff;">Ideackathon</span>
-              <span class="badge badge-gold" style="font-size: 10px; padding: 2px 8px;"><i class="fa-solid fa-users"></i> TEAM EVENT (1–5 MEMBERS)</span>
-              <span class="badge" style="font-size: 10px; padding: 2px 8px; background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.18); display: inline-flex; align-items: center; gap: 4px;">
-                <img src="cloud-community-logo.jpg" alt="CC" style="width: 12px; height: 12px; border-radius: 50%; object-fit: cover;"> &lt;CC&gt; Collab
-              </span>
-            </div>
-            <div style="font-size: 12.5px; color: var(--text-muted); margin-top: 3px;">
-              Idea Pitching &amp; Innovation Challenge · <strong>Registered & Paid by Team Leader</strong>
-            </div>
-          </div>
-        </div>
-        <div style="text-align: right;">
-          <div style="font-size: 10.5px; color: var(--gold-light); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Fee Structure</div>
-          <div style="font-size: 18px; font-weight: 800; color: #fff;">₹50/head <span style="font-size: 11px; font-weight: 500; color: rgba(255,255,255,0.6);">(+ ₹5 platform fee/head)</span></div>
-        </div>
-      </div>
-    `;
-  }
-}
-
-function showIdeackathonFormationPrompt() {
-  switchTeamSectionEvent('Ideackathon');
-  const ideackathonId = DEFAULT_EVENT_IDS['Ideackathon'];
-
-  // Check user team status for Ideackathon strictly
-  if (currentTeamData && currentTeamData.eventId === ideackathonId) {
-    const isLeader = currentTeamData.leaderId === window.currentUser?.uid;
-    const numMembers = currentTeamData.members?.length || 1;
-    if (isLeader) {
-      showToast(`Welcome to your Ideackathon squad "${currentTeamData.name}"! Confirm your squad (${numMembers} member${numMembers > 1 ? 's' : ''} · ₹${55 * numMembers}) and checkout below.`, 'info', 8000);
-      const payCard = document.getElementById('team-payment-card');
-      if (payCard) {
-        setTimeout(() => payCard.scrollIntoView({ behavior: 'smooth' }), 300);
-      }
-    } else {
-      showToast(`You are a member of squad "${currentTeamData.name}" for Ideackathon. Your Team Leader will complete squad registration & payment.`, 'info', 7000);
-    }
-  } else {
-    showToast('Ideackathon Squad Formation: You can register as a solo team of 1 (₹55) or assemble a squad of up to 5 members (₹55/head). Create your team below to checkout!', 'info', 9000);
-    const nameInput = document.getElementById('new-team-name');
-    if (nameInput) {
-      setTimeout(() => {
-        nameInput.scrollIntoView({ behavior: 'smooth' });
-        nameInput.focus();
-      }, 300);
-    }
-  }
-}
-
-function startRegistrationFor(eventName) {
-  if (eventName === 'Ideackathon') {
-    navigate('teams');
-    currentTeamId = null;
-    currentTeamData = null;
-    switchTeamSectionEvent('Ideackathon');
-    showIdeackathonFormationPrompt();
+  if (!eventName) {
+    bannerEl.innerHTML = '';
     return;
   }
-  selectedEvent = eventName;
-  selectedEventId = DEFAULT_EVENT_IDS[eventName] || null;
-  navigate('registration');
-  selectEventOption(eventName);
-  setTimeout(() => {
-    regNext(1);
-  }, 100);
+
+  const feeInfo = calculateEventFee(eventName, 1);
+  const feeBadge = feeInfo.total > 0 ? `₹${feeInfo.total}` : 'FREE';
+  const seatInfo = eventSeatStatusCache[eventName.trim()] || null;
+  const seatSub = seatInfo && seatInfo.max_capacity != null
+    ? ` · ${Math.max(0, Number(seatInfo.remaining_seats))} / ${seatInfo.max_capacity} seats left`
+    : '';
+  bannerEl.innerHTML = `
+    <div style="background: linear-gradient(135deg, rgba(240, 165, 0, 0.12), rgba(255, 140, 0, 0.08)); border: 1.5px solid rgba(240, 165, 0, 0.35); border-radius: 12px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+      <div>
+        <div style="font-weight: 800; font-size: 16px; color: var(--text-light);">${escapeHtml(eventName)}</div>
+        <div style="font-size: 12.5px; color: var(--text-muted); margin-top: 3px;">${escapeHtml(feeInfo.description + seatSub)}</div>
+      </div>
+      <div style="text-align: right;">
+        <div style="font-size: 10.5px; color: var(--magma-primary); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Registration</div>
+        <div style="font-size: 18px; font-weight: 800; color: var(--text-light);">${escapeHtml(feeBadge)}</div>
+      </div>
+    </div>
+  `;
 }
 
-async function checkAndSyncIdeackathonRegistrationForm() {
-  const noticeEl = document.getElementById('r-existing-team-notice');
-  const roleWrap = document.getElementById('r-role-wrap');
-  const leaderFields = document.getElementById('team-leader-fields');
-  const teamNameEl = document.getElementById('r-team-name');
-  const teamSizeEl = document.getElementById('r-team-size');
-  const btn = document.getElementById('reg-step-2-btn');
-  const user = window.currentUser;
+/**
+ * Normalizes College PIN inputs consistently (trimmed and uppercased) without rejecting custom formats.
+ */
+function normalizeCollegePin(rawPin) {
+  return String(rawPin || '').trim().toUpperCase();
+}
 
-  if (!noticeEl) return;
-  noticeEl.style.display = 'none';
-  noticeEl.innerHTML = '';
+const VALID_BRANCH_CODES = new Set(['CPS', 'CS', 'AI', 'CCB']);
 
-  if (!user) return;
+/**
+ * Updates a PIN field placeholder and optional hint caption using the selected year and branch code.
+ */
+function updatePinFieldHint(yearElId = 'r-year', branchElId = 'r-branch', pinInputId = 'r-pin', hintElId = 'r-pin-hint') {
+  const yearVal = (document.getElementById(yearElId)?.value || 'second').toLowerCase();
+  const branchVal = (document.getElementById(branchElId)?.value || '').trim();
+  const prefix = yearVal === 'first' ? '26054' : '25054';
+  const code = VALID_BRANCH_CODES.has(branchVal) ? branchVal : 'CPS';
+  const sample = `${prefix}-${code}-001`;
 
-  try {
-    const eventId = await getEventId('Ideackathon');
-    
-    // Check if user is in any team strictly for Ideackathon
-    let userTeam = null;
-    if (currentTeamData && (currentTeamData.eventId === eventId && currentTeamData.eventName === 'Ideackathon')) {
-      userTeam = currentTeamData;
-    } else {
-      const { data: memberships } = await supabaseClient
-        .from('team_members')
-        .select('team_id, role, teams(*)')
-        .eq('user_id', user.uid);
-      
-      if (memberships && memberships.length > 0) {
-        const ideackathonMem = memberships.find(m => m.teams && m.teams.event_id === eventId);
-        if (ideackathonMem && ideackathonMem.teams) {
-          const { data: tmData } = await supabaseClient
-            .from('team_members')
-            .select('id, role, user_id, profiles(id, full_name, email, username)')
-            .eq('team_id', ideackathonMem.team_id);
-          
-          userTeam = {
-            id: ideackathonMem.team_id,
-            eventId: eventId,
-            eventName: 'Ideackathon',
-            name: ideackathonMem.teams.name,
-            leaderId: ideackathonMem.teams.leader_id,
-            leaderName: (tmData || []).find(m => m.role === 'leader')?.profiles?.full_name || 'Leader',
-            members: (tmData || []).map(m => ({
-              uid: m.user_id,
-              name: m.profiles?.full_name || m.profiles?.username || 'Member',
-              role: m.role
-            }))
-          };
-          currentTeamData = userTeam;
-          currentTeamId = userTeam.id;
-        }
-      }
-    }
-
-    if (userTeam) {
-      // Check if team is registered in registrations strictly for Ideackathon
-      let isRegistered = false;
-      let regDetails = null;
-
-      const { data: regByTeam } = await supabaseClient
-        .from('registrations')
-        .select('*')
-        .eq('team_id', userTeam.id)
-        .eq('event_id', eventId)
-        .maybeSingle();
-
-      if (regByTeam) {
-        isRegistered = true;
-        regDetails = regByTeam;
-      } else if (userTeam.leaderId) {
-        // Fallback: check if leader has registration for Ideackathon
-        const { data: regByLeader } = await supabaseClient
-          .from('registrations')
-          .select('*')
-          .eq('event_id', eventId)
-          .eq('user_id', userTeam.leaderId)
-          .maybeSingle();
-        if (regByLeader) {
-          isRegistered = true;
-          regDetails = regByLeader;
-          // Auto-heal link
-          await supabaseClient.from('registrations').update({ team_id: userTeam.id }).eq('id', regByLeader.id);
-        }
-      }
-
-      if (isRegistered) {
-        // Team is ALREADY registered!
-        noticeEl.style.display = 'block';
-        noticeEl.innerHTML = `
-          <div style="background: rgba(76, 175, 80, 0.1); border: 1.5px solid rgba(76, 175, 80, 0.35); border-radius: 10px; padding: 16px 18px; margin-bottom: 12px; display: flex; align-items: center; gap: 14px;">
-            <div style="width: 40px; height: 40px; border-radius: 50%; background: #4CAF50; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0;">
-              <i class="fa-solid fa-circle-check"></i>
-            </div>
-            <div style="flex: 1;">
-              <div style="font-weight: 800; font-size: 15px; color: #4CAF50;">Team "${userTeam.name}" is Already Registered!</div>
-              <div style="font-size: 12.5px; color: var(--text-light); margin-top: 2px;">
-                Your squad has completed registration & payment for Ideackathon (Amount: ₹${regDetails.amount_paid} · ${regDetails.team_size || userTeam.members.length} Members).
-              </div>
-            </div>
-            <button type="button" class="btn-gold" style="padding: 8px 14px; font-size: 12px; flex-shrink: 0;" onclick="navigate('teams')">
-              <i class="fa-solid fa-people-group"></i> View Squad
-            </button>
-          </div>
-        `;
-        if (roleWrap) roleWrap.style.display = 'none';
-        if (leaderFields) leaderFields.style.display = 'none';
-        if (btn) {
-          btn.innerHTML = '<i class="fa-solid fa-check-double"></i> SQUAD ALREADY REGISTERED';
-          btn.disabled = true;
-          btn.style.opacity = '0.6';
-          btn.style.cursor = 'not-allowed';
-        }
-        return;
-      }
-
-      // If team is NOT registered yet:
-      const isLeader = userTeam.leaderId === user.uid;
-      const squadSize = Math.max(1, Math.min(5, userTeam.members.length));
-
-      if (isLeader) {
-        // Current user is Leader: link their existing squad
-        noticeEl.style.display = 'block';
-        noticeEl.innerHTML = `
-          <div style="background: rgba(240, 165, 0, 0.08); border: 1px solid rgba(240, 165, 0, 0.3); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; display: flex; align-items: center; gap: 12px;">
-            <div style="font-size: 22px; color: var(--gold-primary); flex-shrink: 0;">
-              <i class="fa-solid fa-shield-halved"></i>
-            </div>
-            <div style="flex: 1;">
-              <div style="font-size: 13.5px; font-weight: 700; color: #fff;">
-                Active Squad Linked: <span style="color: var(--gold-light);">${userTeam.name}</span>
-              </div>
-              <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
-                Your squad currently has <strong>${squadSize} member${squadSize > 1 ? 's' : ''}</strong> from the Team Page. Pricing is calculated below.
-              </div>
-            </div>
-            <span class="badge badge-gold" style="font-size: 10px; padding: 4px 8px;">TEAM LEADER</span>
-          </div>
-        `;
-
-        if (roleWrap) roleWrap.style.display = 'none';
-        if (leaderFields) leaderFields.style.display = 'block';
-
-        if (teamNameEl) {
-          teamNameEl.value = userTeam.name;
-          teamNameEl.readOnly = true;
-          teamNameEl.style.background = 'rgba(255,255,255,0.05)';
-        }
-        if (teamSizeEl) {
-          teamSizeEl.value = squadSize;
-        }
-
-        const inviteSearchEl = document.getElementById('r-invite-search');
-        if (inviteSearchEl) {
-          const parent = inviteSearchEl.parentElement.parentElement;
-          if (parent) {
-            parent.innerHTML = `
-              <div style="font-size: 12px; color: var(--text-muted); padding: 8px 0;">
-                <i class="fa-solid fa-users" style="color: var(--gold-primary); margin-right: 6px;"></i>
-                Squad Members: <strong>${userTeam.members.map(m => m.name + (m.role === 'leader' ? ' (Leader)' : '')).join(', ')}</strong>.
-                <div style="margin-top: 4px; font-size: 11px; color: #888;">To recruit or manage members, visit the <a href="javascript:void(0)" onclick="navigate('teams')" style="color:var(--gold-primary); text-decoration: underline;">Teams tab</a>.</div>
-              </div>
-            `;
-          }
-        }
-
-        updateIdeackathonFeePreview();
-        if (btn) {
-          btn.disabled = false;
-          btn.style.opacity = '1';
-          btn.style.cursor = 'pointer';
-        }
-      } else {
-        // Current user is a MEMBER of an unregistered squad
-        noticeEl.style.display = 'block';
-        noticeEl.innerHTML = `
-          <div style="background: rgba(33, 150, 243, 0.08); border: 1px solid rgba(33, 150, 243, 0.3); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; display: flex; align-items: center; gap: 12px;">
-            <div style="font-size: 22px; color: var(--blue-accent); flex-shrink: 0;">
-              <i class="fa-solid fa-circle-info"></i>
-            </div>
-            <div style="flex: 1;">
-              <div style="font-size: 13.5px; font-weight: 700; color: #fff;">
-                You are a Member of Squad: <span style="color: var(--blue-accent);">${userTeam.name}</span>
-              </div>
-              <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
-                For Ideackathon, your Team Leader (<strong>${userTeam.leaderName || 'Leader'}</strong>) completes the squad registration and payment.
-              </div>
-            </div>
-            <button type="button" class="btn-ghost" style="padding: 6px 12px; font-size: 11px; flex-shrink: 0;" onclick="navigate('teams')">
-              Open Teams
-            </button>
-          </div>
-        `;
-        if (roleWrap) roleWrap.style.display = 'none';
-        if (leaderFields) leaderFields.style.display = 'none';
-        if (btn) {
-          btn.innerHTML = '<i class="fa-solid fa-hourglass-half"></i> WAITING FOR LEADER TO REGISTER';
-          btn.disabled = true;
-          btn.style.opacity = '0.6';
-          btn.style.cursor = 'not-allowed';
-        }
-      }
-    } else {
-      // User has NO team yet
-      if (teamNameEl) {
-        teamNameEl.readOnly = false;
-        teamNameEl.style.background = '';
-      }
-      if (roleWrap) roleWrap.style.display = 'block';
-      if (leaderFields) leaderFields.style.display = 'block';
-      if (btn) {
-        btn.disabled = false;
-        btn.style.opacity = '1';
-        btn.style.cursor = 'pointer';
-        btn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> CONTINUE TO PAYMENT';
-      }
-    }
-  } catch (err) {
-    console.error("Error in checkAndSyncIdeackathonRegistrationForm:", err);
+  const pinInput = document.getElementById(pinInputId);
+  if (pinInput) {
+    pinInput.placeholder = `e.g. ${sample}`;
+  }
+  const hintEl = hintElId ? document.getElementById(hintElId) : null;
+  if (hintEl) {
+    const branchNote = VALID_BRANCH_CODES.has(branchVal) ? `Example for your selection: ${sample}` : `Format: 25054-CODE-001 (2nd Yr) · 26054-CODE-001 (1st Yr)`;
+    hintEl.textContent = branchNote;
   }
 }
 
-function regNext(step) {
+/**
+ * Keeps typed College PIN values uppercase in-place across all PIN inputs without moving the caret.
+ */
+function attachPinAutoUppercase() {
+  if (typeof document === 'undefined') return;
+  ['r-pin', 'onboard-pin', 'inline-pin-input', 'edit-pin', 'team-pay-id-value'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el || el.dataset.pinUpperBound === '1') return;
+    el.dataset.pinUpperBound = '1';
+    el.addEventListener('input', () => {
+      const upper = el.value.toUpperCase();
+      if (el.value !== upper) {
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        el.value = upper;
+        if (typeof start === 'number' && typeof end === 'number') {
+          el.setSelectionRange(start, end);
+        }
+      }
+    });
+  });
+}
+
+window.VALID_BRANCH_CODES = VALID_BRANCH_CODES;
+window.isValidBranchCode = (val) => VALID_BRANCH_CODES.has(String(val || '').trim());
+window.normalizeCollegePin = normalizeCollegePin;
+window.updatePinFieldHint = updatePinFieldHint;
+window.attachPinAutoUppercase = attachPinAutoUppercase;
+
+function getSelectedBranch() {
+  const val = (document.getElementById('r-branch')?.value || '').trim();
+  return window.isValidBranchCode(val) ? val : '';
+}
+
+async function startRegistrationFor(eventName) {
+  selectedEvent = eventName;
+  navigate('registration');
+  // Registered participants can always view their receipt & door Entry Pass QR even after close/full
+  if (getCachedRegistrationForEvent(eventName)) {
+    await openRegistrationDetailsFromDB(eventName);
+    return;
+  }
+  const evRecord = await resolveEventRecord(eventName, true);
+  if (!isEventRegistrationOpen(eventName) || !isEventActiveForCurrentEnv(evRecord)) {
+    await selectEventOption(eventName);
+    updateRegisteredEventUI();
+    showToast(`Registrations for ${eventName} are not open yet.`, 'info', 4000);
+    return;
+  }
+  selectedEventId = evRecord.id;
+  const seatInfo = await syncEventSeatStatus(eventName);
+  updateRegisteredEventUI();
+  if (seatInfo && seatInfo.max_capacity != null && Number(seatInfo.remaining_seats) <= 0) {
+    showToast(`All ${seatInfo.max_capacity} seats for ${eventName} are full.`, 'info', 5000);
+    await selectEventOption(eventName);
+    return;
+  }
+  await selectEventOption(eventName);
+  regNext(1);
+}
+
+async function regNext(step) {
   if (step === 1) {
-    const checkedRadio = document.querySelector('input[name="event-select"]:checked');
+    const checkedRadio = document.querySelector('input[name="event-select"]:checked:not(:disabled)');
     if (checkedRadio && checkedRadio.dataset.eventName) {
       selectedEvent = checkedRadio.dataset.eventName;
-      selectedEventId = DEFAULT_EVENT_IDS[selectedEvent] || null;
-    } else if (!selectedEvent) {
-      selectedEvent = 'Ideackathon';
     }
-    
-    if (selectedEvent === 'Ideackathon') {
-      startRegistrationFor('Ideackathon');
+
+    if (getCachedRegistrationForEvent(selectedEvent)) {
+      const opened = await openRegistrationDetailsFromDB(selectedEvent);
+      if (opened) return;
+    }
+
+    const evRecord = await resolveEventRecord(selectedEvent, true);
+    if (!evRecord || !evRecord.id) {
+      showToast(`Event "${selectedEvent}" could not be found in the database. Registration stopped.`, 'error', 5000);
+      return;
+    }
+    if (!isEventRegistrationOpen(selectedEvent) || !isEventActiveForCurrentEnv(evRecord)) {
+      updateRegisteredEventUI();
+      showToast(`Registrations for "${selectedEvent}" are not open yet.`, 'info', 5000);
+      return;
+    }
+    selectedEventId = evRecord.id;
+
+    const seatInfo = await syncEventSeatStatus(selectedEvent);
+    updateRegisteredEventUI();
+    if (seatInfo && seatInfo.max_capacity != null && Number(seatInfo.remaining_seats) <= 0) {
+      showToast(`All ${seatInfo.max_capacity} seats for "${selectedEvent}" are currently full.`, 'info', 5000);
       return;
     }
 
-    if (selectedEvent === 'CodeMiners Hackathon 2026') {
+    if (evRecord.event_type === 'team' && selectedEvent === 'CodeMiners Hackathon 2026') {
       showToast('Registration & Payment for Hackathon 2026 are managed from Team Management. Redirecting...', 'warning');
       navigate('teams');
       return;
@@ -872,7 +1101,6 @@ function regNext(step) {
 
     renderEventSummaryBanner(selectedEvent);
 
-    // Solo workshop event: completely isolate and hide ALL team controls & notices
     const noticeEl = document.getElementById('r-existing-team-notice');
     if (noticeEl) {
       noticeEl.style.display = 'none';
@@ -892,9 +1120,10 @@ function regNext(step) {
 
     const btn = document.getElementById('reg-step-2-btn');
     if (btn) {
-      btn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> CONTINUE TO PAYMENT (₹35)';
-      btn.style.background = 'linear-gradient(135deg, #2196f3, #1565c0)';
-      btn.style.color = '#ffffff';
+      const feeInfo = calculateEventFee(selectedEvent, 1);
+      btn.innerHTML = feeInfo.total > 0
+        ? `<i class="fa-solid fa-arrow-right"></i> CONTINUE TO PAYMENT (₹${feeInfo.total})`
+        : '<i class="fa-solid fa-check"></i> SUBMIT REGISTRATION';
       btn.disabled = false;
       btn.style.opacity = '1';
       btn.style.cursor = 'pointer';
@@ -904,15 +1133,17 @@ function regNext(step) {
   } else if (step === 2) {
     const name    = document.getElementById('r-name');
     const email   = document.getElementById('r-email');
-    const phone   = document.getElementById('r-phone');
-    const college = document.getElementById('r-college');
     const year    = document.getElementById('r-year').value;
+    const branch  = getSelectedBranch();
     const pin     = document.getElementById('r-pin').value;
     const hallticket = document.getElementById('r-hallticket').value;
-    const isSoloWorkshop = (selectedEvent === 'Appdevelopment workshop' || selectedEvent === 'CodeMiners Orientation');
+    const cachedEv = resolvedEventCache[selectedEvent?.trim() || ''];
+    const isSoloWorkshop = cachedEv
+      ? cachedEv.event_type === 'solo'
+      : (selectedEvent === 'Cyber Security Basics' || selectedEvent === 'CodeMiners Orientation');
 
-    if (!name.value.trim() || !email.value.trim() || !phone.value.trim() || !college.value.trim()) {
-      showToast('Please fill in all required fields.', 'error');
+    if (!name.value.trim() || !email.value.trim()) {
+      showToast('Please enter your Full Name and Email.', 'error');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) {
@@ -920,9 +1151,20 @@ function regNext(step) {
       return;
     }
     
-    const idVal = (pin || hallticket || '').trim();
+    const idVal = normalizeCollegePin(pin || hallticket);
+    if (pin && document.getElementById('r-pin')) document.getElementById('r-pin').value = idVal;
     if (!idVal) {
-      showToast('Please enter your College PIN.', 'error');
+      showToast('Please enter your PIN Number.', 'error');
+      return;
+    }
+
+    if (!year) {
+      showToast('Please select your Year of Study.', 'error');
+      return;
+    }
+
+    if (!branch) {
+      showToast('Please select your Branch (CPS, CS, AI, or CCB).', 'error');
       return;
     }
     
@@ -949,50 +1191,80 @@ function regNext(step) {
     (async () => {
       try {
         const user = window.currentUser;
-        const eventId = await getEventId(selectedEvent);
+        if (!user) {
+          btn.innerHTML = originalBtnText;
+          btn.disabled = false;
+          showToast('Please sign in again before registering.', 'error');
+          return;
+        }
 
-        if (user) {
-          const { data: regCheck, error: regError } = await supabaseClient
+        const eventRecord = await resolveEventRecord(selectedEvent);
+        if (!eventRecord || !eventRecord.id) {
+          btn.innerHTML = originalBtnText;
+          btn.disabled = false;
+          showToast(`Event "${selectedEvent}" could not be found in the database. Registration stopped.`, 'error', 5000);
+          return;
+        }
+        if (!isEventActiveForCurrentEnv(eventRecord)) {
+          btn.innerHTML = originalBtnText;
+          btn.disabled = false;
+          showToast(`Registrations for "${selectedEvent}" are closed.`, 'info', 5000);
+          return;
+        }
+        const eventId = eventRecord.id;
+        selectedEventId = eventId;
+
+        const { data: regCheck, error: regError } = await supabaseClient
+          .from('registrations')
+          .select('*')
+          .eq('event_id', eventId)
+          .eq('user_id', user.uid)
+          .maybeSingle();
+
+        if (regError) {
+          console.error("Error checking user registration:", regError);
+          btn.innerHTML = originalBtnText;
+          btn.disabled = false;
+          showToast('Could not verify existing registration. Please try again.', 'error');
+          return;
+        }
+        if (regCheck) {
+          btn.innerHTML = originalBtnText;
+          btn.disabled = false;
+          userRegistrationsById[eventId] = regCheck;
+          userRegistrationsMap[eventRecord.title] = regCheck;
+          updateRegisteredEventUI();
+          showToast(`You have already registered for ${selectedEvent}! Showing your registration details.`, 'info', 5000);
+          showRegistrationReceipt(regCheck, eventRecord);
+          return;
+        }
+
+        if (!isSoloWorkshop && currentTeamId) {
+          const { data: teamRegCheck } = await supabaseClient
             .from('registrations')
             .select('id')
             .eq('event_id', eventId)
-            .eq('user_id', user.uid)
+            .eq('team_id', currentTeamId)
             .maybeSingle();
-
-          if (regError) {
-            console.error("Error checking user registration:", regError);
-          } else if (regCheck) {
+          if (teamRegCheck) {
             btn.innerHTML = originalBtnText;
             btn.disabled = false;
-            if (isSoloWorkshop) {
-              showToast('You are already registered for the Appdevelopment workshop! Check your registered events in Profile.', 'info', 6000);
-            } else {
-              showToast('You have already registered for this event!', 'error');
-            }
+            showToast(`Your squad "${currentTeamData?.name || 'team'}" is already registered for this event!`, 'error');
             return;
           }
-
-          if (!isSoloWorkshop && currentTeamId) {
-            const { data: teamRegCheck } = await supabaseClient
-              .from('registrations')
-              .select('id')
-              .eq('event_id', eventId)
-              .eq('team_id', currentTeamId)
-              .maybeSingle();
-            if (teamRegCheck) {
-              btn.innerHTML = originalBtnText;
-              btn.disabled = false;
-              showToast(`Your squad "${currentTeamData?.name || 'team'}" is already registered for this event!`, 'error');
-              return;
-            }
-          }
         }
+
+        const feeInfo = calculateEventFee(selectedEvent, 1);
 
         if (isSoloWorkshop) {
           btn.innerHTML = originalBtnText;
           btn.disabled = false;
-          setRegStep(3);
-          initRazorpayRegistrationPayment();
+          if (feeInfo.total > 0) {
+            setRegStep(3);
+            initRazorpayRegistrationPayment();
+          } else {
+            processRegistration(btn);
+          }
           return;
         }
 
@@ -1021,7 +1293,7 @@ function regNext(step) {
             }
           }
           
-          if (selectedEvent === 'Ideackathon' || selectedEvent === 'CodeMiners Hackathon 2026') {
+          if (selectedEvent === 'CodeMiners Hackathon 2026') {
             setRegStep(3);
             initRazorpayRegistrationPayment();
           } else {
@@ -1030,16 +1302,13 @@ function regNext(step) {
         } else {
           btn.innerHTML = originalBtnText;
           btn.disabled = false;
-          if (selectedEvent === 'Ideackathon') {
-            showToast('For Ideackathon, the Team Leader registers and pays for the team. Please register as Team Leader or accept an invite in your Teams tab.', 'warning', 6000);
-            return;
-          }
           processRegistration(btn);
         }
       } catch (checkEx) {
         console.error("Error in registration checks:", checkEx);
         btn.innerHTML = originalBtnText;
         btn.disabled = false;
+        showToast('Unexpected error verifying registration. Please try again.', 'error');
       }
     })();
   } else if (step === 3) {
@@ -1054,37 +1323,48 @@ async function processRegistration(btnElement, paymentId = null) {
   btnElement.disabled = true;
 
   const user = window.currentUser;
-  const isSoloWorkshop = (selectedEvent === 'Appdevelopment workshop' || selectedEvent === 'CodeMiners Orientation');
-  const role = isSoloWorkshop ? 'solo' : (selectedEvent === 'Pre-Hackthon' ? 'individual' : document.getElementById('r-role').value);
-  const teamName = isSoloWorkshop ? '' : ((selectedEvent === 'Pre-Hackthon' || !document.getElementById('r-team-name')) ? '' : document.getElementById('r-team-name').value.trim());
+  if (!user) {
+    btnElement.innerHTML = originalBtnText;
+    btnElement.disabled = false;
+    showToast('Session expired. Please sign in again.', 'error');
+    return;
+  }
+
+  const eventRecord = await resolveEventRecord(selectedEvent);
+  if (!isEventActiveForCurrentEnv(eventRecord)) {
+    btnElement.innerHTML = originalBtnText;
+    btnElement.disabled = false;
+    showToast(`Event "${selectedEvent}" is not available in the database. Registration cancelled.`, 'error', 5000);
+    return;
+  }
+  const eventId = eventRecord.id;
+  selectedEventId = eventId;
+
+  const isSoloWorkshop = eventRecord.event_type === 'solo';
+  const role = isSoloWorkshop ? 'solo' : ((selectedEvent === 'Pre-Hackathon' || selectedEvent === 'Pre-Hackthon') ? 'individual' : document.getElementById('r-role').value);
+  const teamName = isSoloWorkshop ? '' : ((selectedEvent === 'Pre-Hackathon' || selectedEvent === 'Pre-Hackthon' || !document.getElementById('r-team-name')) ? '' : document.getElementById('r-team-name').value.trim());
   const fullName = document.getElementById('r-name').value.trim();
   const email = document.getElementById('r-email').value.trim();
+  const phoneVal = '';
+  const collegeVal = '';
   const studyYear = document.getElementById('r-year').value;
+  const branchVal = getSelectedBranch();
   const idType = 'pin';
-  const idValue = (document.getElementById('r-pin')?.value || document.getElementById('r-hallticket')?.value || '').trim();
+  const idValue = normalizeCollegePin(document.getElementById('r-pin')?.value || document.getElementById('r-hallticket')?.value);
 
   // Prepare payload for Supabase
   let currentRegTeamSize = 1;
-  if (selectedEvent === 'Ideackathon') {
-    const sizeInput = document.getElementById('r-team-size');
-    currentRegTeamSize = sizeInput ? Math.max(1, Math.min(5, parseInt(sizeInput.value, 10) || 5)) : 5;
-  } else if (selectedEvent === 'CodeMiners Hackathon 2026') {
+  if (selectedEvent === 'CodeMiners Hackathon 2026') {
     currentRegTeamSize = (currentTeamData && currentTeamData.members) ? currentTeamData.members.length : 1;
   } else if (isSoloWorkshop) {
     currentRegTeamSize = 1;
   }
 
-  const feeInfo = calculateEventFee(selectedEvent, currentRegTeamSize);
+  const feeInfo = calculateEventFee(eventRecord.title, currentRegTeamSize);
   const amountPaid = feeInfo.total;
   const isPaidEvent = amountPaid > 0;
   const actualPaymentId = paymentId || (isPaidEvent ? 'pay_client_' + Date.now() : 'free_reg');
   const paymentStatus = isPaidEvent ? 'captured' : 'free';
-
-  const encryptedId = encryptIdValue(idValue, user.uid);
-  const encryptedPhone = encryptData(document.getElementById('r-phone').value.trim(), user.uid);
-  const encryptedCollege = encryptGlobal(document.getElementById('r-college').value.trim());
-
-  const eventId = await getEventId(selectedEvent);
 
   const supabasePayload = {
     event_id: eventId,
@@ -1093,36 +1373,28 @@ async function processRegistration(btnElement, paymentId = null) {
     payment_status: paymentStatus,
     amount_paid: amountPaid,
     payment_id: actualPaymentId,
-    event_name: selectedEvent,
+    event_name: eventRecord.title,
     team_size: currentRegTeamSize,
     full_name: fullName,
     email: email,
-    phone: encryptedPhone,
-    college: encryptedCollege,
+    phone: '',
+    college: '',
     year: studyYear,
+    branch: branchVal,
     id_type: idType,
-    id_value: encryptedId,
+    id_value: idValue,
     registered_at: new Date().toISOString()
   };
 
-  // Sync latest phone and college to user's profile
-  try {
-    await supabaseClient.from('profiles').update({
-      phone: document.getElementById('r-phone').value.trim() || undefined,
-      college: document.getElementById('r-college').value.trim() || undefined
-    }).eq('id', user.uid);
-  } catch (profErr) {
-    console.warn("Could not sync phone/college to profile:", profErr);
-  }
-
   // Prepare data for Google Sheets
   const sheetData = new FormData();
-  sheetData.append('Event', selectedEvent + (isSoloWorkshop ? ' (Solo Workshop)' : ''));
+  sheetData.append('Event', eventRecord.title);
   sheetData.append('Name', fullName);
   sheetData.append('Email', email);
-  sheetData.append('Phone', document.getElementById('r-phone').value.trim());
-  sheetData.append('College', document.getElementById('r-college').value.trim());
+  sheetData.append('Phone', phoneVal || '—');
+  sheetData.append('College', collegeVal || '—');
   sheetData.append('Year', studyYear);
+  sheetData.append('Branch', branchVal);
   sheetData.append('ID (PIN/Hall Ticket)', idValue || '—');
   sheetData.append('Role', isSoloWorkshop ? 'Solo Participant' : role);
   sheetData.append('Team Name', isSoloWorkshop ? '—' : (teamName || '—'));
@@ -1131,17 +1403,88 @@ async function processRegistration(btnElement, paymentId = null) {
 
   const scriptURL = 'https://script.google.com/macros/s/AKfycbxz-7gHowiQ7B-MLiSHOO3U6qclqm7Hr4oKaChr8a8Wqw31Y2Y9TBBDBIaExXKGwJNl/exec';
 
-  // Insert into Supabase registrations table first
+  // Guard against duplicate registration before inserting
+  const { data: existingRegRow, error: preCheckErr } = await supabaseClient
+    .from('registrations')
+    .select('*')
+    .eq('event_id', eventId)
+    .eq('user_id', user.uid)
+    .maybeSingle();
+
+  if (preCheckErr) {
+    btnElement.innerHTML = originalBtnText;
+    btnElement.disabled = false;
+    showToast('Could not verify registration status. Please try again.', 'error');
+    return;
+  }
+
+  if (existingRegRow) {
+    btnElement.innerHTML = originalBtnText;
+    btnElement.disabled = false;
+    userRegistrationsById[eventId] = existingRegRow;
+    userRegistrationsMap[eventRecord.title] = existingRegRow;
+    updateRegisteredEventUI();
+    showToast(`You have already registered for ${eventRecord.title}!`, 'info', 5000);
+    showRegistrationReceipt(existingRegRow, eventRecord);
+    return;
+  }
+
+  // Step 4: Insert into Supabase registrations table FIRST and confirm success
   supabaseClient
     .from('registrations')
     .insert(supabasePayload)
-    .then(async ({ error: supabaseError }) => {
+    .select('*')
+    .single()
+    .then(async ({ data: insertedReg, error: supabaseError }) => {
       if (supabaseError) {
         console.error("Error saving registration to Supabase: ", supabaseError);
         btnElement.innerHTML = originalBtnText;
         btnElement.disabled = false;
-        showToast('Error saving registration: ' + (supabaseError.message || 'Please try again.'), 'error');
+
+        // Gracefully handle PostgreSQL unique violation (23505) on uq_registrations_event_user
+        const msg = supabaseError.message || 'Please try again.';
+        if (msg.includes('CAPACITY_FULL')) {
+          await syncEventSeatStatus(eventRecord.title);
+          updateRegisteredEventUI();
+          setRegStep(1);
+          showToast(`All ${eventSeatStatusCache[eventRecord.id]?.max_capacity || 210} seats for ${eventRecord.title} are now filled.`, 'error', 6000);
+          return;
+        }
+        if (supabaseError.code === '23505' || msg.includes('uq_registrations_event_user') || msg.toLowerCase().includes('duplicate key')) {
+          const { data: dupRow } = await supabaseClient
+            .from('registrations')
+            .select('*')
+            .eq('event_id', eventId)
+            .eq('user_id', user.uid)
+            .maybeSingle();
+          if (dupRow) {
+            userRegistrationsById[eventId] = dupRow;
+            userRegistrationsMap[eventRecord.title] = dupRow;
+            updateRegisteredEventUI();
+            showToast(`You have already registered for ${eventRecord.title}! Showing your saved registration.`, 'info', 5000);
+            showRegistrationReceipt(dupRow, eventRecord);
+            return;
+          }
+          showToast(`You are already registered for ${eventRecord.title}.`, 'info', 5000);
+          return;
+        }
+
+        if (msg.toLowerCase().includes('branch') || msg.toLowerCase().includes('foreign key')) {
+          showToast('Database configuration mismatch. Please contact support or verify the events table.', 'error', 7000);
+        } else {
+          showToast('Error saving registration: ' + msg, 'error');
+        }
         return;
+      }
+
+      // Separate non-blocking profile sync AFTER registration insert succeeds
+      try {
+        await supabaseClient
+          .from('profiles')
+          .update({ pin: encryptData(idValue, user.uid), year: studyYear, branch: branchVal, updated_at: new Date().toISOString() })
+          .eq('id', user.uid);
+      } catch (profErr) {
+        console.warn("Non-critical profile sync error after registration:", profErr);
       }
 
       let targetTeamId = currentTeamId;
@@ -1240,23 +1583,13 @@ async function processRegistration(btnElement, paymentId = null) {
       btnElement.disabled = false;
 
       regCount++;
-      const receiptId = 'REG-CM-2026-' + String(regCount).padStart(4, '0');
-      
-      const rId = document.getElementById('receipt-id');
-      if (rId) rId.textContent = receiptId;
-      const rEvent = document.getElementById('receipt-event');
-      if (rEvent) rEvent.textContent = isSoloWorkshop ? `${selectedEvent} (Solo Workshop)` : (selectedEvent || '—');
-      const rName = document.getElementById('receipt-name');
-      if (rName) rName.textContent = fullName;
-      const rEmail = document.getElementById('receipt-email');
-      if (rEmail) rEmail.textContent = email;
-      const rAmount = document.getElementById('receipt-amount');
-      if (rAmount) rAmount.textContent = `₹${amountPaid}` + (feeInfo.platformFee > 0 ? ` (₹${feeInfo.subtotal} + ₹${feeInfo.platformFee} Platform Fee)` : '');
-      const rPayId = document.getElementById('receipt-payment-id');
-      if (rPayId) rPayId.textContent = actualPaymentId;
-
-      setRegStep(4);
-      showToast('Registration confirmed! Saved to Supabase.', 'success');
+      const confirmedReg = insertedReg || supabasePayload;
+      userRegistrationsById[eventId] = confirmedReg;
+      userRegistrationsMap[eventRecord.title] = confirmedReg;
+      await syncEventSeatStatus(eventRecord.title);
+      updateRegisteredEventUI();
+      showRegistrationReceipt(confirmedReg, eventRecord);
+      showToast('Registration confirmed! Saved successfully.', 'success');
       
       if (role === 'leader') {
         showToast(`Team "${teamName}" created and invites sent!`, 'success');
@@ -1270,26 +1603,30 @@ function regBack(step) {
     if (typeof clearRPTimers === 'function') clearRPTimers();
   }
   if (step === 2) {
-    if (typeof selectEventOption === 'function' && selectedEvent) {
-      selectEventOption(selectedEvent);
-    }
+    updateRegisteredEventUI();
   }
   setRegStep(step - 1);
 }
 
 function regReset() {
   if (typeof clearRPTimers === 'function') clearRPTimers();
-  selectedEvent = 'Appdevelopment workshop';
-  if (typeof selectEventOption === 'function') {
-    selectEventOption('Appdevelopment workshop');
+  selectedEvent = 'Cyber Security Basics';
+  selectedEventId = resolvedEventCache['Cyber Security Basics']?.id || null;
+  updateRegisteredEventUI();
+  const user = window.currentUser;
+  document.getElementById('r-name').value    = currentUserDoc?.full_name || user?.displayName || '';
+  document.getElementById('r-email').value   = user?.email || '';
+  document.getElementById('r-year').value    = (currentUserDoc?.year === 'first' || currentUserDoc?.year === 'second') ? currentUserDoc.year : 'second';
+  const branchEl = document.getElementById('r-branch');
+  if (branchEl) {
+    branchEl.value = window.isValidBranchCode(currentUserDoc?.branch) ? currentUserDoc.branch : '';
   }
-  document.getElementById('r-name').value    = '';
-  document.getElementById('r-email').value   = '';
-  document.getElementById('r-phone').value   = '';
-  document.getElementById('r-college').value = '';
-  document.getElementById('r-year').value    = 'second';
-  document.getElementById('r-pin').value     = '';
+  const savedPin = (currentUserDoc?.pin && user?.uid && typeof decryptData === 'function')
+    ? decryptData(currentUserDoc.pin, user.uid)
+    : '';
+  document.getElementById('r-pin').value     = normalizeCollegePin(savedPin);
   document.getElementById('r-hallticket').value = '';
+  updatePinFieldHint('r-year', 'r-branch', 'r-pin', 'r-pin-hint');
   
   const noticeEl = document.getElementById('r-existing-team-notice');
   if (noticeEl) {
@@ -1327,9 +1664,10 @@ function toggleIdField() {
   const pinWrap = document.getElementById('pin-wrap');
   const hallTicketWrap = document.getElementById('hall-ticket-wrap');
   
-  // All years (first, second, third) now use College PIN
+  // Eligible years (first, second) use College PIN with dynamic prefix guidance
   if (pinWrap) pinWrap.style.display = 'block';
   if (hallTicketWrap) hallTicketWrap.style.display = 'none';
+  updatePinFieldHint('r-year', 'r-branch', 'r-pin', 'r-pin-hint');
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1344,7 +1682,7 @@ function toggleRoleFields() {
     if (role.value === 'leader') {
       leaderFields.style.display = 'block';
       if (btn) btn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> CONTINUE TO PAYMENT';
-      if (typeof updateIdeackathonFeePreview === 'function') updateIdeackathonFeePreview();
+      updateTeamFeePreview();
     } else {
       leaderFields.style.display = 'none';
       if (btn) btn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> CONTINUE TO PAYMENT';
@@ -1421,7 +1759,7 @@ async function performInviteSearch() {
     }
 
     // 2. Check if any found profiles are already in a team for this event
-    const targetEventId = await getEventId(selectedEvent || 'Ideackathon');
+    const targetEventId = await getEventId(selectedEvent || 'CodeMiners Hackathon 2026');
     const userIds = profiles.map(p => p.id);
     const existingTeamUserIds = new Set();
 
@@ -1838,6 +2176,8 @@ function initNavScroll() {
 // LIQUID GLASS ANIMATION
 // ─────────────────────────────────────────────────────────────
 function animateLiquidGlass() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (window.innerWidth < 768) return; // Skip heavy SVG filter animation on mobile devices
   const turbulence = document.getElementById('turbulence');
   const displacement = document.getElementById('displacement');
   
@@ -1915,13 +2255,21 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Dynamically set events hosted count target based on ALL_EVENTS completion status
+  // Mobile keyboard convenience: keep focused inputs centered above virtual keyboard
+  document.addEventListener('focusin', (e) => {
+    if (window.innerWidth <= 768 && e.target && e.target.matches('input, select, textarea')) {
+      setTimeout(() => {
+        try { e.target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+      }, 260);
+    }
+  });
+
+  // Dynamically set events hosted count target from Supabase (with local fallback)
   try {
     const today = new Date();
     const completedCount = ALL_EVENTS.filter(ev => new Date(ev.completionDate) <= today).length;
     document.querySelectorAll('.events-hosted-count').forEach(el => {
       el.setAttribute('data-target', completedCount);
-      // If we want a '+' sign for events hosted in the UI
       el.setAttribute('data-target-plus', 'true');
       el.textContent = completedCount + '+';
     });
@@ -2096,10 +2444,8 @@ function initLiquidGlassPhysics() {
 // PARTICIPANTS SECTION LOGIC
 // ─────────────────────────────────────────────────────────────
 const ALL_EVENTS = [
-  { id: 'ideackathon', title: 'Ideackathon', displayDate: 'Sept 13, 2026', completionDate: '2026-09-13' },
-  { id: 'appdev-workshop', title: 'Appdevelopment workshop', displayDate: 'Sept 13, 2026', completionDate: '2026-09-13' },
   { id: 'orientation', title: 'CodeMiners Orientation', displayDate: 'June 28, 2026', completionDate: '2026-06-28' },
-  { id: 'pre-hackathon', title: 'Pre-Hackthon', displayDate: 'July 1, 2026', completionDate: '2026-07-01' },
+  { id: 'pre-hackathon', title: 'Pre-Hackathon', displayDate: 'July 1, 2026', completionDate: '2026-07-01' },
   { id: 'hackathon', title: 'CodeMiners Hackathon 2026', displayDate: 'July 6, 2026', completionDate: '2026-07-06' }
 ];
 
@@ -2276,7 +2622,7 @@ async function viewParticipants(eventId, eventTitle) {
           } catch(e){}
         }
 
-        const isSoloEvent = (eventTitle === 'Appdevelopment workshop' || eventTitle === 'Pre-Hackthon');
+        const isSoloEvent = (eventTitle === 'Pre-Hackthon' || eventTitle === 'Pre-Hackathon' || eventTitle === 'CodeMiners Orientation');
         const teamName = isSoloEvent ? null : (team.name || item.team_name);
         if (teamName) {
           const membersFromDb = item.team_id && teamMembersMap[item.team_id];
@@ -2662,10 +3008,10 @@ async function updateTeamProjectLink(btn, teamName, safeId) {
   }
 }
 
-let activeTeamSectionEvent = 'Ideackathon';
+let activeTeamSectionEvent = 'CodeMiners Hackathon 2026';
 
 function switchTeamSectionEvent(eventName) {
-  activeTeamSectionEvent = eventName || 'Ideackathon';
+  activeTeamSectionEvent = eventName || 'CodeMiners Hackathon 2026';
   syncTeamSection(activeTeamSectionEvent);
 }
 
@@ -2673,7 +3019,7 @@ async function syncTeamSection(preferredEventName) {
   const user = window.currentUser;
   if (!user) return;
 
-  const targetEventName = preferredEventName || activeTeamSectionEvent || 'Ideackathon';
+  const targetEventName = preferredEventName || activeTeamSectionEvent || 'CodeMiners Hackathon 2026';
   activeTeamSectionEvent = targetEventName;
   currentTeamId = null;
   currentTeamData = null;
@@ -2817,6 +3163,9 @@ function filterPastEvents() {
           opt.style.display = 'flex';
           visibleCount++;
         }
+      } else {
+        opt.style.display = 'flex';
+        visibleCount++;
       }
     });
 
@@ -2857,6 +3206,9 @@ function filterPastEvents() {
           card.style.display = 'flex';
           visibleCards++;
         }
+      } else {
+        card.style.display = 'flex';
+        visibleCards++;
       }
     });
 
@@ -2873,10 +3225,8 @@ function filterPastEvents() {
   }
 }
 
-// Initialize on load
+// Initialize on load (skip fetching old participants/miners lists; only winners list is displayed)
 setTimeout(() => {
-  loadCompletedEvents();
-  loadAllMiners();
   filterPastEvents();
 }, 500);
 
@@ -2890,7 +3240,7 @@ let currentTeamData = null;
 
 
 function renderNoTeamView(user, targetEventName) {
-  const eventName = targetEventName || activeTeamSectionEvent || 'Ideackathon';
+  const eventName = targetEventName || activeTeamSectionEvent || 'CodeMiners Hackathon 2026';
   const loadingView = document.getElementById('team-loading-view');
   const noTeamView = document.getElementById('team-no-team-view');
   if (loadingView) loadingView.style.display = 'none';
@@ -2915,42 +3265,16 @@ function renderNoTeamView(user, targetEventName) {
   if (switcherEl) switcherEl.value = eventName;
 
   // Update instruction banner dynamically for event
-  const isIdeackathon = (eventName === 'Ideackathon');
   const infoBanner = document.getElementById('team-info-banner-content');
   if (infoBanner) {
-    if (isIdeackathon) {
-      infoBanner.innerHTML = `
-        <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 800; color: #111111; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
-          Ideackathon Team Registration &amp; Payment
-          <span style="font-size: 11px; font-weight: 700; color: #111; background: #eee; border: 1px solid #ccc; border-radius: 12px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 4px;">
-            <img src="cloud-community-logo.jpg" alt="CC" style="width: 13px; height: 13px; border-radius: 50%; object-fit: cover;"> &lt;CC&gt; Collab
-          </span>
-        </h3>
-        <p style="margin: 0; font-size: 13.5px; color: #444; line-height: 1.5;">
-          <strong>Ideackathon</strong> is an innovation pitching and prototyping challenge for teams of 1 to 5 members, hosted in official collaboration with <strong>Cloud Community &lt;CC&gt;</strong>:
-        </p>
-        <ol style="margin: 8px 0 0 0; padding-left: 20px; font-size: 13px; color: #555; line-height: 1.5;">
-          <li><strong>Create a New Team</strong> below (which designates you as the Team Leader), OR</li>
-          <li><strong>Accept a pending team invitation</strong> sent by another Team Leader.</li>
-        </ol>
-        <p style="margin: 10px 0 0 0; font-size: 13px; color: #666; font-style: italic;">
-          Once your squad is assembled, the Team Leader confirms details and pays the registration fee: <strong>₹50/head + ₹5 platform fee per member</strong> (Total ₹55 per member).
-        </p>
-        <div style="margin-top: 14px; padding: 12px 14px; background: rgba(240, 165, 0, 0.08); border-left: 3px solid #f0a500; border-radius: 6px; font-size: 13px; color: #333; line-height: 1.45;">
-          <i class="fa-solid fa-user-astronaut" style="color:#f0a500; margin-right: 6px;"></i>
-          <strong>Participating Solo?</strong> Simply create your team below with your project/solo name (e.g. <em>"Solo - [Your Name]"</em>). You do not need to invite teammates—you can proceed directly to checkout as a 1-member squad for ₹55!
-        </div>
-      `;
-    } else {
-      infoBanner.innerHTML = `
-        <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 800; color: #111111;">
-          ${eventName} Team Workspace
-        </h3>
-        <p style="margin: 0; font-size: 13.5px; color: #444; line-height: 1.5;">
-          Manage your team, recruit teammates, and view registered members for <strong>${eventName}</strong>.
-        </p>
-      `;
-    }
+    infoBanner.innerHTML = `
+      <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 800; color: #111111;">
+        ${eventName} Team Workspace
+      </h3>
+      <p style="margin: 0; font-size: 13.5px; color: #444; line-height: 1.5;">
+        Manage your team, recruit teammates, and view registered members for <strong>${eventName}</strong>.
+      </p>
+    `;
   }
 
   loadIncomingInvitations(user);
@@ -2962,7 +3286,7 @@ async function loadIncomingInvitations(user) {
   container.innerHTML = '<p style="color:rgba(255,255,255,0.4); text-align:center; padding: 20px;"><i class="fa-solid fa-spinner fa-spin"></i> Checking invitations...</p>';
 
   try {
-    const targetEventName = activeTeamSectionEvent || 'Ideackathon';
+    const targetEventName = activeTeamSectionEvent || 'CodeMiners Hackathon 2026';
     const targetEventId = await getEventId(targetEventName);
 
     const { data: invitesSnapshot, error } = await supabaseClient
@@ -3022,7 +3346,7 @@ async function createTeam() {
   btn.disabled = true;
 
   try {
-    const teamEventTitle = document.getElementById('new-team-event') ? document.getElementById('new-team-event').value : 'Ideackathon';
+    const teamEventTitle = document.getElementById('new-team-event') ? document.getElementById('new-team-event').value : 'CodeMiners Hackathon 2026';
     const targetEventId = await getEventId(teamEventTitle);
 
     // Check if user is ALREADY in a team for this targetEventId
@@ -3098,10 +3422,10 @@ async function renderTeamDashboard(user, teamId, teamData) {
   document.getElementById('dash-team-tech').textContent = teamData.techStack;
   
   const eventBadge = document.getElementById('team-event-badge');
-  if (eventBadge) eventBadge.textContent = teamData.eventName || 'Ideackathon';
+  if (eventBadge) eventBadge.textContent = teamData.eventName || 'Team Event';
 
   const payCardTitle = document.getElementById('team-pay-card-title');
-  if (payCardTitle) payCardTitle.innerHTML = `<i class="fa-solid fa-credit-card"></i> ${teamData.eventName || 'Ideackathon'} Registration &amp; Payment`;
+  if (payCardTitle) payCardTitle.innerHTML = `<i class="fa-solid fa-credit-card"></i> ${escapeHtml(teamData.eventName || 'Team')} Registration &amp; Payment`;
 
   const numMembers = teamData.members.length;
   document.getElementById('team-size-badge').textContent = `${numMembers} / 5 members`;
@@ -3111,14 +3435,14 @@ async function renderTeamDashboard(user, teamId, teamData) {
   teamData.members.forEach(member => {
     const isLeader = member.role === 'leader';
     membersHtml += `
-      <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: rgba(255,255,255,0.85); border: 1.5px solid #111111; border-radius: 8px;">
-        <div style="display:flex; align-items:center; gap: 12px; overflow: hidden;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 12px 16px; background: rgba(255,255,255,0.85); border: 1.5px solid #111111; border-radius: 8px;">
+        <div style="display:flex; align-items:center; gap: 12px; min-width: 0; flex: 1;">
           <div style="width: 36px; height: 36px; border-radius: 50%; background: ${isLeader ? 'rgba(197,155,39,0.12)' : 'rgba(0,0,0,0.05)'}; border: 1.5px solid ${isLeader ? 'var(--gold-primary)' : '#aaaaaa'}; display:flex; align-items:center; justify-content:center; color: ${isLeader ? 'var(--gold-primary)' : '#555555'}; flex-shrink:0;">
             <i class="fa-solid ${isLeader ? 'fa-crown' : 'fa-user'}"></i>
           </div>
-          <div style="overflow: hidden;">
-            <div style="font-weight: 700; font-size: 13.5px; color: #111111; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${member.name} ${member.uid === user.uid ? '<span style="font-size:10px; color:var(--gold-primary); font-weight:normal;">(You)</span>' : ''}</div>
-            <div style="font-size: 11px; color: #555555; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${member.email}</div>
+          <div style="overflow: hidden; min-width: 0;">
+            <div style="font-weight: 700; font-size: 13.5px; color: #111111; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${escapeHtml(member.name)} ${member.uid === user.uid ? '<span style="font-size:10px; color:var(--gold-primary); font-weight:normal;">(You)</span>' : ''}</div>
+            <div style="font-size: 11px; color: #555555; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${escapeHtml(member.email)}</div>
           </div>
         </div>
         <span class="badge ${isLeader ? 'badge-gold' : 'badge-blue'}">${isLeader ? 'Leader' : 'Member'}</span>
@@ -3157,7 +3481,7 @@ async function renderTeamDashboard(user, teamId, teamData) {
       let regError = null;
 
       if (teamId) {
-        const targetEvId = teamData?.eventId || (await getEventId(teamData?.eventName || 'Ideackathon'));
+        const targetEvId = teamData?.eventId || (await getEventId(teamData?.eventName || 'CodeMiners Hackathon 2026'));
         let { data, error } = await supabaseClient
           .from('registrations')
           .select('*')
@@ -3197,20 +3521,20 @@ async function renderTeamDashboard(user, teamId, teamData) {
             </div>
             <h3 style="color: #111111; font-size: 18px; font-weight: 700; margin-bottom: 6px;">Team Registered Successfully!</h3>
             <p style="color: #444444; font-size: 13.5px; margin-bottom: 20px; max-width: 480px; margin-left: auto; margin-right: auto; line-height: 1.5;">
-              Your team <strong>"${teamData.name}"</strong> has successfully registered for ${teamData.eventName || 'Ideackathon'}.
+              Your team <strong>"${escapeHtml(teamData.name)}"</strong> has successfully registered for ${escapeHtml(teamData.eventName || 'this event')}.
             </p>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 400px; margin: 0 auto; text-align: left; background: rgba(0,0,0,0.05); padding: 16px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.05);">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 12px; max-width: 400px; margin: 0 auto; text-align: left; background: rgba(0,0,0,0.05); padding: 16px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.05);">
               <div>
                 <span style="display: block; font-size: 10px; color: rgba(0,0,0,0.5); text-transform: uppercase;">Amount Paid</span>
-                <span style="font-weight: 700; color: var(--gold-primary);">₹${reg.amount_paid}</span>
+                <span style="font-weight: 700; color: var(--gold-primary);">₹${escapeHtml(reg.amount_paid)}</span>
               </div>
               <div>
                 <span style="display: block; font-size: 10px; color: rgba(0,0,0,0.5); text-transform: uppercase;">Team Size</span>
-                <span style="font-weight: 700; color: #111111;">${reg.team_size || numMembers} Members</span>
+                <span style="font-weight: 700; color: #111111;">${escapeHtml(reg.team_size || numMembers)} Members</span>
               </div>
               <div style="grid-column: 1 / -1; margin-top: 8px; border-top: 1px solid rgba(0,0,0,0.08); padding-top: 8px;">
                 <span style="display: block; font-size: 10px; color: rgba(0,0,0,0.5); text-transform: uppercase;">Payment Transaction ID</span>
-                <span style="font-family: monospace; font-size: 11px; color: #111111; word-break: break-all;">${reg.payment_id}</span>
+                <span style="font-family: monospace; font-size: 11px; color: #111111; word-break: break-all;">${escapeHtml(reg.payment_id)}</span>
               </div>
             </div>
           </div>
@@ -3234,7 +3558,7 @@ async function renderTeamDashboard(user, teamId, teamData) {
             </div>
           `;
         } else if (isUserLeader) {
-          const feeInfo = calculateEventFee(teamData.eventName || 'Ideackathon', numMembers);
+          const feeInfo = calculateEventFee(teamData.eventName || 'CodeMiners Hackathon 2026', numMembers);
           
           const user = window.currentUser;
           const phoneVal = currentUserDoc?.phone ? decryptData(currentUserDoc.phone, user.uid) : '';
@@ -3244,10 +3568,9 @@ async function renderTeamDashboard(user, teamId, teamData) {
 
           paymentCardBody.innerHTML = `
             <p style="color: #444444; font-size: 14px; margin-bottom: 20px; line-height: 1.5;">
-              Confirm your squad details below and complete the team registration payment for <strong>${teamData.eventName || 'Ideackathon'}</strong>. 
-              <br><strong>Fee Structure:</strong> ₹50/head + ₹5 platform fee per member (Total ₹55 per member).
+              Confirm your squad details below and complete the team registration payment for <strong>${teamData.eventName || 'this event'}</strong>.
             </p>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+            <div class="reg-form-grid" style="margin-bottom: 20px;">
               <div>
                 <label class="input-label" style="color: #111111 !important;">CONTACT PHONE</label>
                 <div class="input-wrap">
@@ -3268,9 +3591,7 @@ async function renderTeamDashboard(user, teamId, teamData) {
                   <i class="fa-solid fa-graduation-cap input-ico"></i>
                   <select class="field-input select-field" id="team-pay-year" onchange="toggleTeamPayIdFields()" style="background:var(--dark-stone);">
                     <option value="first" ${yearVal === 'first' ? 'selected' : ''}>First Year</option>
-                    <option value="second" ${yearVal === 'second' ? 'selected' : ''}>Second Year</option>
-                    <option value="third" ${yearVal === 'third' ? 'selected' : ''}>Third Year</option>
-                    <option value="fourth" ${yearVal === 'fourth' ? 'selected' : ''}>Fourth Year</option>
+                    <option value="second" ${yearVal !== 'first' ? 'selected' : ''}>Second Year</option>
                   </select>
                 </div>
               </div>
@@ -3278,19 +3599,16 @@ async function renderTeamDashboard(user, teamId, teamData) {
                 <label class="input-label" id="team-pay-id-label" style="color: #111111 !important;">COLLEGE PIN</label>
                 <div class="input-wrap">
                   <i class="fa-solid fa-id-card input-ico"></i>
-                  <input type="text" class="field-input" id="team-pay-id-value" placeholder="Enter College PIN" value="${pinVal}">
+                  <input type="text" class="field-input" id="team-pay-id-value" placeholder="e.g. 25054-CPS-001" value="${pinVal}">
                 </div>
               </div>
             </div>
             <div style="background: rgba(240, 165, 0, 0.05); border: 1px dashed var(--gold-primary); padding: 16px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
               <div>
-                <div style="font-size: 14px; color: #111111; font-weight: 600; display: flex; align-items: center; gap: 6px;">
-                  ${teamData.eventName || 'Ideackathon'}
-                  <span style="font-size: 10px; background: #eee; border: 1px solid #ccc; padding: 1px 6px; border-radius: 10px; display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #111;">
-                    <img src="cloud-community-logo.jpg" style="width: 12px; height: 12px; border-radius: 50%; object-fit: cover;"> &lt;CC&gt; Collab
-                  </span>
+                <div style="font-size: 14px; color: #111111; font-weight: 600;">
+                  ${teamData.eventName || 'Team Event'}
                 </div>
-                <div style="font-size: 12px; color: #444444;">${numMembers} member${numMembers > 1 ? 's' : ''} @ ₹${feeInfo.perPerson}/head + ₹${feeInfo.perPersonPlatform || 5} Platform Fee/head (Subtotal: ₹${feeInfo.subtotal} + Fee: ₹${feeInfo.platformFee})</div>
+                <div style="font-size: 12px; color: #444444;">${feeInfo.description}</div>
               </div>
               <div style="font-size: 24px; color: var(--gold-primary); font-weight: 800;">₹${feeInfo.total}</div>
             </div>
@@ -3304,7 +3622,7 @@ async function renderTeamDashboard(user, teamId, teamData) {
               </div>
               <h4 style="color: #111111; font-size: 15px; font-weight: 600; margin-bottom: 4px;">Awaiting Team Registration</h4>
               <p style="color: #444444; font-size: 13px; line-height: 1.5; max-width: 400px; margin: 0 auto;">
-                Your team is not registered for ${teamData.eventName || 'Ideackathon'} yet. Waiting for your Team Leader (${teamData.leaderName || 'Leader'}) to complete the registration and payment.
+                Your team is not registered for ${teamData.eventName || 'this event'} yet. Waiting for your Team Leader (${teamData.leaderName || 'Leader'}) to complete the registration and payment.
               </p>
             </div>
           `;
@@ -3320,8 +3638,9 @@ async function renderTeamDashboard(user, teamId, teamData) {
 function toggleTeamPayIdFields() {
   const label = document.getElementById('team-pay-id-label');
   const input = document.getElementById('team-pay-id-value');
+  const yr = (document.getElementById('team-pay-year')?.value || 'second').toLowerCase();
   if (label) label.textContent = 'COLLEGE PIN';
-  if (input) input.placeholder = 'Enter College PIN';
+  if (input) input.placeholder = yr === 'first' ? 'e.g. 26054-CPS-001' : 'e.g. 25054-CPS-001';
 }
 
 function payTeamRegistration() {
@@ -3331,7 +3650,7 @@ function payTeamRegistration() {
     return;
   }
 
-  const teamEventTitle = (currentTeamData && currentTeamData.eventName) || 'Ideackathon';
+  const teamEventTitle = (currentTeamData && currentTeamData.eventName) || 'CodeMiners Hackathon 2026';
   
   if (teamEventTitle === 'CodeMiners Hackathon 2026') {
     const now = new Date();
@@ -3345,7 +3664,7 @@ function payTeamRegistration() {
   const phone = document.getElementById('team-pay-phone').value.trim();
   const college = document.getElementById('team-pay-college').value.trim();
   const studyYear = document.getElementById('team-pay-year').value;
-  const idValue = document.getElementById('team-pay-id-value').value.trim();
+  const idValue = normalizeCollegePin(document.getElementById('team-pay-id-value').value);
 
   if (!phone || !college || !idValue) {
     showToast('Please fill in all required fields.', 'error');
@@ -3410,7 +3729,7 @@ async function processTeamRegistration(paymentId, phone, college, studyYear, idV
     return;
   }
   const teamSize = currentTeamData.members.length;
-  const teamEventTitle = currentTeamData.eventName || 'Ideackathon';
+  const teamEventTitle = currentTeamData.eventName || 'CodeMiners Hackathon 2026';
   const targetEventId = currentTeamData.eventId || (await getEventId(teamEventTitle));
   const amountPaid = feeInfo ? feeInfo.total : (teamSize < 5 ? 70 * teamSize : 50 * teamSize);
 
@@ -3526,7 +3845,7 @@ async function sendInvitation() {
     receiverUid = targetData.id;
     receiverUsername = targetData.full_name || targetData.username || receiverEmail;
 
-    const targetEventId = currentTeamData.eventId || (await getEventId(currentTeamData.eventName || 'Ideackathon'));
+    const targetEventId = currentTeamData.eventId || (await getEventId(currentTeamData.eventName || 'CodeMiners Hackathon 2026'));
     const { data: existingMemberships } = await supabaseClient
       .from('team_members')
       .select('team_id, teams(id, event_id)')
@@ -3808,12 +4127,9 @@ async function disbandTeam() {
 // ─────────────────────────────────────────────────────────────
 function initRazorpayRegistrationPayment() {
   let teamSize = 1;
-  const isSoloWorkshop = (selectedEvent === 'Appdevelopment workshop' || selectedEvent === 'CodeMiners Orientation');
+  const isSoloWorkshop = (selectedEvent === 'Cyber Security Basics' || selectedEvent === 'CodeMiners Orientation');
 
-  if (selectedEvent === 'Ideackathon') {
-    const sizeInput = document.getElementById('r-team-size');
-    teamSize = sizeInput ? Math.max(1, Math.min(5, parseInt(sizeInput.value, 10) || 5)) : 5;
-  } else if (selectedEvent === 'CodeMiners Hackathon 2026') {
+  if (selectedEvent === 'CodeMiners Hackathon 2026') {
     teamSize = (currentTeamData && currentTeamData.members) ? currentTeamData.members.length : 1;
   }
 
@@ -3839,14 +4155,11 @@ function initRazorpayRegistrationPayment() {
 function payWithRazorpaySDK(btnElement) {
   const fullName = document.getElementById('r-name').value.trim();
   const email = document.getElementById('r-email').value.trim();
-  const phone = document.getElementById('r-phone').value.trim();
-  const isSoloWorkshop = (selectedEvent === 'Appdevelopment workshop' || selectedEvent === 'CodeMiners Orientation');
+  const phone = (document.getElementById('r-phone')?.value || '').trim();
+  const isSoloWorkshop = (selectedEvent === 'Cyber Security Basics' || selectedEvent === 'CodeMiners Orientation');
 
   let teamSize = 1;
-  if (selectedEvent === 'Ideackathon') {
-    const sizeInput = document.getElementById('r-team-size');
-    teamSize = sizeInput ? Math.max(1, Math.min(5, parseInt(sizeInput.value, 10) || 5)) : 5;
-  } else if (selectedEvent === 'CodeMiners Hackathon 2026') {
+  if (selectedEvent === 'CodeMiners Hackathon 2026') {
     teamSize = (currentTeamData && currentTeamData.members) ? currentTeamData.members.length : 1;
   }
 
@@ -3882,8 +4195,8 @@ function payWithRazorpaySDK(btnElement) {
       phone: phone,
       college: document.getElementById('r-college')?.value.trim() || '',
       year: document.getElementById('r-year')?.value || '',
-      pin: (document.getElementById('r-pin')?.value || document.getElementById('r-hallticket')?.value || '').trim(),
-      hallticket: (document.getElementById('r-pin')?.value || document.getElementById('r-hallticket')?.value || '').trim(),
+      pin: normalizeCollegePin(document.getElementById('r-pin')?.value || document.getElementById('r-hallticket')?.value),
+      hallticket: normalizeCollegePin(document.getElementById('r-pin')?.value || document.getElementById('r-hallticket')?.value),
       role: isSoloWorkshop ? 'solo' : (document.getElementById('r-role') ? document.getElementById('r-role').value : 'individual'),
       eventName: selectedEvent,
       teamName: isSoloWorkshop ? '' : (document.getElementById('r-team-name') ? document.getElementById('r-team-name').value.trim() : ''),
@@ -3913,6 +4226,407 @@ function payWithRazorpaySDK(btnElement) {
     btnElement.disabled = false;
     showToast("Failed to load payment gateway. Try again.", "error");
   }
+}
+
+// ═════════════════════════════════════════════════════════════
+// DIGITAL CERTIFICATES — Sync, Preview & On-Demand PDF Export
+// ═════════════════════════════════════════════════════════════
+let userCertificatesById = {};
+
+async function syncUserCertificates() {
+  const user = window.currentUser;
+  if (!user || typeof supabaseClient === 'undefined') return [];
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('certificates')
+      .select('*')
+      .eq('user_id', user.uid)
+      .order('issued_at', { ascending: false });
+
+    if (error) {
+      console.warn('Could not sync user certificates:', error);
+      renderUserCertificates([], error);
+      return [];
+    }
+
+    renderUserCertificates(data || [], null);
+    return data || [];
+  } catch (err) {
+    console.warn('Error loading user certificates:', err);
+    renderUserCertificates([], err);
+    return [];
+  }
+}
+
+function renderUserCertificates(certList, fetchError = null) {
+  const badgeEl = document.getElementById('certificates-status-badge');
+  const containerEl = document.getElementById('certificates-list-container');
+  if (!containerEl) return;
+
+  userCertificatesById = {};
+
+  if (!Array.isArray(certList) || certList.length === 0) {
+    if (badgeEl) {
+      badgeEl.className = 'badge badge-locked';
+      badgeEl.innerHTML = '<i class="fa-solid fa-lock"></i> LOCKED';
+    }
+    const msg = fetchError
+      ? 'Unable to verify certificate status right now. Please try again shortly.'
+      : 'Your event completion PDF certificates will unlock here once attendance is verified.';
+    containerEl.innerHTML = `
+      <p style="color: var(--text-muted); font-size: 13px; line-height: 1.5; margin: 0;">
+        ${escapeHtml(msg)}
+      </p>
+      <button type="button" class="btn-locked" disabled
+        style="width:100%; justify-content:center; padding:11px 16px; opacity:0.75; cursor:not-allowed;"
+        title="Certificates will unlock after event completion and attendance verification">
+        <i class="fa-solid fa-lock"></i> Download Your Certificate (PDF)
+      </button>
+    `;
+    return;
+  }
+
+  if (badgeEl) {
+    badgeEl.className = 'badge badge-green';
+    badgeEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${certList.length} UNLOCKED`;
+  }
+
+  containerEl.innerHTML = certList.map(cert => {
+    const certKey = String(cert.id);
+    userCertificatesById[certKey] = cert;
+    const issuedLabel = cert.issued_at
+      ? new Date(cert.issued_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+      : 'Issued';
+    const metaParts = [
+      `<span><i class="fa-solid fa-user-check"></i> ${escapeHtml(cert.participant_name || 'Participant')}</span>`,
+      cert.pin ? `<span><i class="fa-solid fa-id-card"></i> ${escapeHtml(cert.pin)}</span>` : '',
+      `<span><i class="fa-solid fa-barcode"></i> ${escapeHtml(cert.certificate_code || 'CM-CERT')}</span>`,
+      `<span><i class="fa-solid fa-calendar-check"></i> ${escapeHtml(issuedLabel)}</span>`
+    ].filter(Boolean).join('');
+
+    return `
+      <div class="cert-item-card">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <div style="font-weight:700; font-size:14.5px; color:var(--text-light);">${escapeHtml(cert.event_title || 'CodeMiners Event')}</div>
+          <span class="badge badge-gold" style="font-size:10px; padding:2px 8px;">VERIFIED</span>
+        </div>
+        <div class="cert-item-meta">${metaParts}</div>
+        <div class="cert-actions">
+          <button type="button" class="btn-ghost" style="border:1px solid var(--rock-border-hover);" onclick="openCertificatePreview('${escapeHtml(certKey)}')">
+            <i class="fa-solid fa-eye"></i> Preview
+          </button>
+          <button type="button" class="btn-gold" onclick="downloadCertificatePDF('${escapeHtml(certKey)}', this)">
+            <i class="fa-solid fa-file-arrow-down"></i> Download PDF
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function loadCertificateLogo() {
+  return new Promise(resolve => {
+    const img = new Image();
+    const timer = setTimeout(() => resolve(null), 2000);
+    img.onload = () => { clearTimeout(timer); resolve(img); };
+    img.onerror = () => { clearTimeout(timer); resolve(null); };
+    img.src = 'logo.png';
+  });
+}
+
+function drawCertificateWrapText(ctx, text, x, startY, maxWidth, lineHeight) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  let line = '';
+  let y = startY;
+  for (let i = 0; i < words.length; i++) {
+    const testLine = line ? line + ' ' + words[i] : words[i];
+    if (ctx.measureText(testLine).width > maxWidth && line) {
+      ctx.fillText(line, x, y);
+      line = words[i];
+      y += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  if (line) {
+    ctx.fillText(line, x, y);
+    y += lineHeight;
+  }
+  return y;
+}
+
+async function renderCertificateCanvas(cert) {
+  const W = 1754;
+  const H = 1240;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Warm paper background with subtle center glow
+  ctx.fillStyle = '#fbfaf6';
+  ctx.fillRect(0, 0, W, H);
+  const grad = ctx.createRadialGradient(W / 2, H / 2, 120, W / 2, H / 2, W * 0.65);
+  grad.addColorStop(0, 'rgba(243, 156, 18, 0.08)');
+  grad.addColorStop(1, 'rgba(31, 36, 44, 0.04)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer dark border & inner gold frame
+  ctx.strokeStyle = '#1f242c';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(42, 42, W - 84, H - 84);
+
+  ctx.strokeStyle = '#c59b27';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(64, 64, W - 128, H - 128);
+
+  // Corner accents
+  const cornerLen = 46;
+  ctx.strokeStyle = '#c59b27';
+  ctx.lineWidth = 6;
+  [
+    [64, 64, 1, 1],
+    [W - 64, 64, -1, 1],
+    [64, H - 64, 1, -1],
+    [W - 64, H - 64, -1, -1]
+  ].forEach(([cx, cy, dx, dy]) => {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + dy * cornerLen);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + dx * cornerLen, cy);
+    ctx.stroke();
+  });
+
+  // Top Logo + Brand Title
+  const logoImg = await loadCertificateLogo();
+  if (logoImg) {
+    const targetH = 110;
+    const ratio = logoImg.naturalWidth && logoImg.naturalHeight ? logoImg.naturalWidth / logoImg.naturalHeight : 1;
+    const targetW = targetH * ratio;
+    ctx.drawImage(logoImg, (W - targetW) / 2, 108, targetW, targetH);
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#1f242c';
+  ctx.font = 'bold 34px "Orbitron", "Space Grotesk", Arial, sans-serif';
+  ctx.fillText('CODEMINERS COMMUNITY', W / 2, 265);
+
+  ctx.fillStyle = '#b68310';
+  ctx.font = '600 22px "Space Grotesk", Arial, sans-serif';
+  ctx.fillText('CODE. BUILD. IMPACT.', W / 2, 302);
+
+  // Divider line
+  ctx.strokeStyle = 'rgba(197, 155, 39, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 220, 326);
+  ctx.lineTo(W / 2 + 220, 326);
+  ctx.stroke();
+
+  // Main Certificate Heading
+  ctx.fillStyle = '#14171c';
+  ctx.font = '800 54px "Orbitron", "Space Grotesk", Georgia, serif';
+  ctx.fillText('CERTIFICATE OF PARTICIPATION', W / 2, 412);
+
+  ctx.fillStyle = '#5a6270';
+  ctx.font = '500 26px "Space Grotesk", Arial, sans-serif';
+  ctx.fillText('This certificate is proudly presented to', W / 2, 478);
+
+  // Recipient Name
+  const nameText = String(cert.participant_name || 'Participant').trim();
+  ctx.fillStyle = '#111418';
+  ctx.font = 'bold 64px Georgia, "Times New Roman", serif';
+  const afterNameY = drawCertificateWrapText(ctx, nameText, W / 2, 576, W - 280, 74);
+
+  // Underline beneath name
+  ctx.strokeStyle = '#c59b27';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 330, afterNameY - 46);
+  ctx.lineTo(W / 2 + 330, afterNameY - 46);
+  ctx.stroke();
+
+  // PIN / Branch line (if present)
+  const details = [];
+  if (cert.pin) details.push(`PIN: ${cert.pin}`);
+  if (cert.branch) details.push(`Branch: ${cert.branch}`);
+  let nextY = afterNameY + 8;
+  if (details.length > 0) {
+    ctx.fillStyle = '#5a6270';
+    ctx.font = '600 23px "Space Grotesk", Arial, sans-serif';
+    ctx.fillText(details.join('   •   '), W / 2, nextY);
+    nextY += 54;
+  } else {
+    nextY += 20;
+  }
+
+  // Event participation text
+  ctx.fillStyle = '#3f4652';
+  ctx.font = '400 27px "Space Grotesk", Arial, sans-serif';
+  ctx.fillText('for actively participating in and completing the event', W / 2, nextY);
+
+  ctx.fillStyle = '#b68310';
+  ctx.font = 'bold 42px "Space Grotesk", Arial, sans-serif';
+  drawCertificateWrapText(ctx, cert.event_title || 'CodeMiners Session', W / 2, nextY + 66, W - 300, 52);
+
+  // Footer columns: Date | Verification Code | Organizer Signature
+  const footerY = 1042;
+  const issuedDate = cert.issued_at
+    ? new Date(cert.issued_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+    : new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+
+  // Left: Date
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#1f242c';
+  ctx.font = '600 24px "Space Grotesk", Arial, sans-serif';
+  ctx.fillText(issuedDate, 340, footerY);
+  ctx.strokeStyle = '#8b93a1';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(190, footerY + 18);
+  ctx.lineTo(490, footerY + 18);
+  ctx.stroke();
+  ctx.fillStyle = '#6c7480';
+  ctx.font = '600 18px "Space Grotesk", Arial, sans-serif';
+  ctx.fillText('DATE OF ISSUE', 340, footerY + 48);
+
+  // Center: Certificate ID Seal
+  ctx.fillStyle = '#1f242c';
+  ctx.font = 'bold 21px "Courier New", monospace';
+  ctx.fillText(cert.certificate_code || 'CM-VERIFIED', W / 2, footerY);
+  ctx.fillStyle = '#b68310';
+  ctx.font = '700 17px "Space Grotesk", Arial, sans-serif';
+  ctx.fillText('VERIFIED CERTIFICATE ID', W / 2, footerY + 34);
+
+  // Right: Organizer Signature
+  ctx.fillStyle = '#1f242c';
+  ctx.font = 'italic 30px Georgia, "Times New Roman", serif';
+  ctx.fillText('CodeMiners Team', W - 340, footerY);
+  ctx.strokeStyle = '#8b93a1';
+  ctx.beginPath();
+  ctx.moveTo(W - 490, footerY + 18);
+  ctx.lineTo(W - 190, footerY + 18);
+  ctx.stroke();
+  ctx.fillStyle = '#6c7480';
+  ctx.font = '600 18px "Space Grotesk", Arial, sans-serif';
+  ctx.fillText('ORGANIZING COMMITTEE', W - 340, footerY + 48);
+
+  return canvas;
+}
+
+async function openCertificatePreview(certId) {
+  const cert = userCertificatesById[String(certId)];
+  if (!cert) {
+    showToast('Certificate details could not be loaded.', 'error');
+    return;
+  }
+
+  const modal = document.getElementById('certificatePreviewModal');
+  const titleEl = document.getElementById('cert-modal-title');
+  const codeEl = document.getElementById('cert-modal-code');
+  const imgEl = document.getElementById('cert-preview-img');
+  const dlBtn = document.getElementById('cert-preview-download-btn');
+  if (!modal || !imgEl) return;
+
+  if (titleEl) titleEl.textContent = cert.event_title || 'Participation Certificate';
+  if (codeEl) codeEl.textContent = `Certificate ID: ${cert.certificate_code || '—'}`;
+  if (dlBtn) {
+    dlBtn.onclick = function () {
+      downloadCertificatePDF(certId, dlBtn);
+    };
+  }
+
+  try {
+    const canvas = await renderCertificateCanvas(cert);
+    imgEl.src = canvas.toDataURL('image/png');
+    modal.classList.add('active');
+  } catch (err) {
+    console.error('Certificate preview error:', err);
+    showToast('Could not render certificate preview.', 'error');
+  }
+}
+
+function closeCertificatePreview() {
+  const modal = document.getElementById('certificatePreviewModal');
+  if (modal) modal.classList.remove('active');
+}
+
+async function downloadCertificatePDF(certId, btnEl = null) {
+  const cert = userCertificatesById[String(certId)];
+  if (!cert) {
+    showToast('Certificate not found.', 'error');
+    return;
+  }
+
+  const originalHtml = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Preparing PDF...';
+  }
+
+  try {
+    const canvas = await renderCertificateCanvas(cert);
+    const safeEvent = String(cert.event_title || 'Event').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const safeName = String(cert.participant_name || 'Student').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const fileBase = `CodeMiners_${safeEvent}_${safeName}`;
+
+    if (window.jspdf && typeof window.jspdf.jsPDF === 'function') {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+      const pdfImgData = canvas.toDataURL('image/jpeg', 0.92);
+      doc.addImage(pdfImgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+      doc.save(`${fileBase}.pdf`);
+      showToast('Certificate PDF downloaded!', 'success');
+    } else {
+      const link = document.createElement('a');
+      link.download = `${fileBase}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('Certificate image downloaded.', 'info');
+    }
+  } catch (err) {
+    console.error('Certificate PDF export error:', err);
+    showToast('Failed to generate certificate PDF. Please try again.', 'error');
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = originalHtml;
+    }
+  }
+}
+
+window.syncUserCertificates = syncUserCertificates;
+window.openCertificatePreview = openCertificatePreview;
+window.closeCertificatePreview = closeCertificatePreview;
+window.downloadCertificatePDF = downloadCertificatePDF;
+window.syncEventSeatStatus = syncEventSeatStatus;
+
+window.isEventRegistrationOpen = isEventRegistrationOpen;
+
+// Refresh event active state and remaining seats every 15s while page is visible
+let seatPollTimerId = null;
+function startSeatCountPolling() {
+  if (seatPollTimerId) clearInterval(seatPollTimerId);
+  seatPollTimerId = setInterval(async () => {
+    if (document.visibilityState !== 'visible' || typeof supabaseClient === 'undefined') return;
+    await resolveEventRecord('Cyber Security Basics', true);
+    if (isEventRegistrationOpen('Cyber Security Basics')) {
+      await syncEventSeatStatus('Cyber Security Basics');
+    }
+    updateRegisteredEventUI();
+  }, 15000);
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', () => {
+    startSeatCountPolling();
+    attachPinAutoUppercase();
+    updatePinFieldHint('r-year', 'r-branch', 'r-pin', 'r-pin-hint');
+    updatePinFieldHint('onboard-year', 'onboard-branch', 'onboard-pin', 'onboard-pin-hint');
+  });
 }
 
 function payDonationWithRazorpaySDK(amount, name, email) {

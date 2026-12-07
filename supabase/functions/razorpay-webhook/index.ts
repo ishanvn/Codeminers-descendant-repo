@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 
-const WEBHOOK_SECRET = Deno.env.get("RAZORPAY_WEBHOOK_SECRET") || "whsec_Nq9gJ72kVT1f8eZ7P6bQ4w2x";
+const WEBHOOK_SECRET = Deno.env.get("RAZORPAY_WEBHOOK_SECRET") || "";
 const GOOGLE_SHEETS_URL = Deno.env.get("GOOGLE_SHEETS_WEBHOOK_URL") || "https://script.google.com/macros/s/AKfycbxz-7gHowiQ7B-MLiSHOO3U6qclqm7Hr4oKaChr8a8Wqw31Y2Y9TBBDBIaExXKGwJNl/exec";
 
 serve(async (req) => {
@@ -13,6 +13,11 @@ serve(async (req) => {
         "Access-Control-Allow-Headers": "Content-Type, x-razorpay-signature",
       }
     });
+  }
+
+  if (!WEBHOOK_SECRET) {
+    console.error("RAZORPAY_WEBHOOK_SECRET is not configured.");
+    return new Response("Webhook secret not configured", { status: 500 });
   }
 
   const signature = req.headers.get("x-razorpay-signature");

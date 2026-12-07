@@ -6,9 +6,12 @@
     if (window.location.hostname === 'codeminer.web.app') {
       window.location.replace(window.location.href.replace('codeminer.web.app', 'codeminer.firebaseapp.com'));
     }
-    // Global Error & Promise Rejection Logger Overlay
+    // Global Error & Promise Rejection Logger Overlay (enabled only with ?debug=1)
     (function() {
+      const debugEnabled = new URLSearchParams(window.location.search).get('debug') === '1';
+      if (!debugEnabled) return;
       const errs = [];
+      const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
       window._clearDebugLogs = function() {
         errs.length = 0;
         const el = document.getElementById('debug-error-overlay');
@@ -27,7 +30,7 @@
           '<span style="font-weight:bold; font-size:13px; text-transform:uppercase;"><i class="fa-solid fa-triangle-exclamation"></i> Client-Side Debug Logs:</span>' +
           '<div><button onclick="document.getElementById(\'debug-error-overlay\').style.display=\'none\';" style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.6); color:white; padding:2px 8px; border-radius:4px; cursor:pointer; font-size:11px; margin-right:6px;">Dismiss</button>' +
           '<button onclick="window._clearDebugLogs();" style="background:white; border:none; color:#b71c1c; padding:2px 8px; border-radius:4px; cursor:pointer; font-size:11px; font-weight:bold;">Clear</button></div></div>' + 
-          errs.map(e => `<div style="margin-bottom:6px; border-bottom:1px dashed rgba(255,255,255,0.2); padding-bottom:4px; word-break:break-all;">[${e.type}] ${e.message}</div>`).join('');
+          errs.map(e => `<div style="margin-bottom:6px; border-bottom:1px dashed rgba(255,255,255,0.2); padding-bottom:4px; word-break:break-all;">[${esc(e.type)}] ${esc(e.message)}</div>`).join('');
       }
       function logErr(type, msg) {
         errs.push({ type, message: msg });
@@ -61,10 +64,12 @@
     rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
     crossorigin="anonymous">
-  <link rel="stylesheet" href="portal-style.css?v=23">
+  <link rel="stylesheet" href="portal-style.css?v=25">
 
-  <!-- GSAP -->
+  <!-- GSAP, jsPDF & Local QR Generator -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous"></script>
 
   <!-- Razorpay SDK -->
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
@@ -72,7 +77,6 @@
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   <script>
     // Firebase config — shared with login page
     const firebaseConfig = {
@@ -132,10 +136,10 @@
           class="fa-solid fa-house"></i> <span>Home</span></a>
       <a class="nav-link" data-page="about" onclick="navigate('about');return false;" href="#"><i
           class="fa-solid fa-users"></i> <span>About</span></a>
-      <!-- <a class="nav-link" data-page="registration" onclick="navigate('registration');return false;" href="#"><i
-          class="fa-solid fa-id-card-clip"></i> <span>Registration</span></a> -->
+      <a class="nav-link" data-page="registration" onclick="navigate('registration');return false;" href="#"><i
+          class="fa-solid fa-id-card-clip"></i> <span>Registration</span></a>
       <a class="nav-link" data-page="participants" onclick="navigate('participants');return false;" href="#"><i
-          class="fa-solid fa-users-viewfinder"></i> <span>Participants</span></a>
+          class="fa-solid fa-trophy"></i> <span>Winners</span></a>
       <!-- <a class="nav-link" data-page="teams" onclick="navigate('teams');return false;" href="#"><i
           class="fa-solid fa-people-group"></i> <span>Teams</span></a> -->
       <a class="nav-link" data-page="donations" onclick="navigate('donations');return false;" href="#"><i
@@ -165,7 +169,7 @@
 
       <!-- Hero -->
       <div class="hero">
-        <img src="logo.png" alt="Code Miners Logo" style="height: 240px; width: auto; margin: 40px auto 16px auto;">
+        <img src="logo.png" alt="Code Miners Logo" class="hero-logo">
         <div class="hero-eyebrow"><i class="fa-solid fa-pickaxe"></i> OFFICIAL GUILD PORTAL</div>
         <h1 class="hero-title">
           Mine Your <span class="gradient-text">Potential</span><br>Build the Future
@@ -194,7 +198,7 @@
               <button class="btn-outline" style="margin-top:8px;" onclick="navigate('about')"><i
                   class="fa-solid fa-arrow-right"></i> LEARN MORE</button>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+            <div class="home-stats-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
               <div class="achieve-card">
                 <div class="achieve-num" data-target="600">600+</div>
                 <div class="achieve-label">Active Members</div>
@@ -213,53 +217,28 @@
 
         <!-- Upcoming Events Preview -->
         <div style="margin-bottom:72px;">
-          <div class="section-heading" style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;">
-            <div>
-              <div class="section-tag"><i class="fa-solid fa-calendar-check"></i> UPCOMING EVENTS</div>
-              <h2 class="section-title">Don't Miss <span class="accent">These</span></h2>
-            </div>
-            <div style="display:inline-flex;align-items:center;gap:10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);border-radius:50px;padding:6px 16px;box-shadow:0 4px 15px rgba(0,0,0,0.25);">
-              <span style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">In Collab With</span>
-              <img src="cloud-community-logo.jpg" alt="Cloud Community &lt;CC&gt;" style="width:24px;height:24px;border-radius:50%;object-fit:cover;border:1.5px solid rgba(255,255,255,0.25);">
-              <span style="font-size:13px;font-weight:800;color:#ffffff;letter-spacing:0.02em;">Cloud Community &lt;CC&gt;</span>
-            </div>
+          <div class="section-heading">
+            <div class="section-tag"><i class="fa-solid fa-calendar-check"></i> UPCOMING EVENTS</div>
+            <h2 class="section-title">Don't Miss <span class="accent">These</span></h2>
           </div>
           <div class="events-preview-grid"
-            style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px;">
-            <!-- Event 1: Ideackathon -->
-            <div class="event-card" data-end-date="2026-09-13" style="border: 1.5px solid var(--gold-primary); background: rgba(240,165,0,0.03);">
-              <div class="event-card-top" style="background: linear-gradient(90deg, var(--gold-primary), var(--gold-light));"></div>
+            style="grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 24px;">
+            <!-- Event: Cyber Security Basics -->
+            <div class="event-card" style="border: 1.5px solid var(--gold-primary); background: rgba(197,155,39,0.04);">
+              <div class="event-card-top" style="background: linear-gradient(90deg, var(--magma-primary), var(--gold-primary));"></div>
               <div class="event-card-body">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-                  <div class="event-date" style="color: var(--gold-primary);margin-bottom:0;"><i class="fa-solid fa-calendar-day"></i> LAST DATE: SEPT 13, 2026</div>
-                  <span style="font-size:10.5px;font-weight:700;color:#ffffff;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);border-radius:20px;padding:2px 8px;display:inline-flex;align-items:center;gap:5px;">
-                    <img src="cloud-community-logo.jpg" alt="CC" style="width:13px;height:13px;border-radius:50%;object-fit:cover;"> Collab with &lt;CC&gt;
-                  </span>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                  <div class="event-date" style="color: var(--magma-primary);margin-bottom:0;font-weight:700;"><i class="fa-solid fa-shield-halved"></i> UPCOMING SESSION</div>
+                  <span id="home-cybersec-status-badge" class="badge badge-locked" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-lock"></i> COMING SOON</span>
                 </div>
-                <div class="event-title">Ideackathon</div>
-                <div class="event-desc">Unleash disruptive ideas! Brainstorm, pitch, and prototype innovative concepts with your team. Organized in proud collaboration with <strong>Cloud Community &lt;CC&gt;</strong>.</div>
+                <div class="event-title">Cyber Security Basics</div>
+                <div class="event-desc">Learn core cybersecurity principles, common threat vectors, and essential defensive practices. Open to 1st &amp; 2nd year students across CPS, CS, AI, and CCB.</div>
                 <div class="event-footer">
-                  <span class="badge badge-gold"><i class="fa-solid fa-users"></i> Solo (₹55) or Squads 1–5 (₹55/head)</span>
-                  <button class="btn-gold" style="padding: 6px 14px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px;" onclick="startRegistrationFor('Ideackathon')"><i class="fa-solid fa-users"></i> Form Squad &amp; Register →</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Event 2: Appdevelopment workshop -->
-            <div class="event-card" data-end-date="2026-09-13" style="border: 1.5px solid var(--blue-accent); background: rgba(33,150,243,0.03);">
-              <div class="event-card-top" style="background: linear-gradient(90deg, var(--blue-accent), #42a5f5);"></div>
-              <div class="event-card-body">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-                  <div class="event-date" style="color: var(--blue-accent);margin-bottom:0;"><i class="fa-solid fa-calendar-day"></i> LAST DATE: SEPT 13, 2026</div>
-                  <span style="font-size:10.5px;font-weight:700;color:#ffffff;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);border-radius:20px;padding:2px 8px;display:inline-flex;align-items:center;gap:5px;">
-                    <img src="cloud-community-logo.jpg" alt="CC" style="width:13px;height:13px;border-radius:50%;object-fit:cover;"> Collab with &lt;CC&gt;
-                  </span>
-                </div>
-                <div class="event-title">Appdevelopment workshop</div>
-                <div class="event-desc">Deep-dive masterclass into modern application engineering. Build, test, and deploy responsive web &amp; mobile apps. Organized in proud collaboration with <strong>Cloud Community &lt;CC&gt;</strong>.</div>
-                <div class="event-footer">
-                  <span class="badge badge-blue"><i class="fa-solid fa-laptop-code"></i> Solo Workshop · ₹30 + ₹5 fee (₹35)</span>
-                  <button class="btn-ghost" style="padding: 6px 14px; font-size: 12px; border-color: var(--blue-accent); color: var(--blue-accent); display: inline-flex; align-items: center; gap: 6px;" onclick="startRegistrationFor('Appdevelopment workshop')"><i class="fa-solid fa-laptop-code"></i> Register Now (Solo · ₹35) →</button>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="badge badge-gold"><i class="fa-solid fa-user-check"></i> Individual Session · Free</span>
+                    <span id="home-cybersec-seats-pill" class="badge badge-gold" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-chair"></i> 210 Seats Cap</span>
+                  </div>
+                  <button id="home-cybersec-btn" class="btn-locked" style="padding: 8px 14px; font-size: 12px;" onclick="startRegistrationFor('Cyber Security Basics')"><i class="fa-solid fa-lock"></i> Registration Locked</button>
                 </div>
               </div>
             </div>
@@ -306,7 +285,7 @@
               <div class="footer-links">
                 <a onclick="navigate('home')">Home</a>
                 <a onclick="navigate('about')">About Us</a>
-                <a onclick="navigate('events')">Events</a>
+                <a onclick="navigate('home'); setTimeout(() => document.querySelector('#sec-home .events-grid')?.scrollIntoView({ behavior: 'smooth' }), 50);">Events</a>
                 <a onclick="navigate('registration')">Registration</a>
               </div>
             </div>
@@ -467,7 +446,7 @@
         <div class="section-heading">
           <div class="section-tag"><i class="fa-solid fa-id-card-clip"></i> ENROLL</div>
           <h1 class="section-title">Registration &amp; <span class="accent">Payments</span></h1>
-          <p class="section-sub">Select an event, complete your registration, and finalize payment securely. Organized in collaboration with <strong>Cloud Community &lt;CC&gt;</strong>.</p>
+          <p class="section-sub">Select an event, complete your registration, and finalize payment securely.</p>
         </div>
 
         <!-- Step Indicator -->
@@ -495,129 +474,97 @@
 
         <!-- Step 1: Select Event -->
         <div id="reg-panel-1">
-          <div class="glass-card" style="max-width:720px;margin:0 auto;">
+          <div class="glass-card reg-shell-card">
             <div class="card-header">
               <div class="card-title"><i class="fa-solid fa-list-check"></i> Choose Your Event</div>
             </div>
             <div class="card-body">
               <div style="display:flex;flex-direction:column;gap:16px;margin-bottom:24px;" id="event-select-container">
-                
-                <!-- Event 1: Ideackathon -->
-                <div id="opt-card-ideackathon" class="event-select-opt" data-end-date="2026-09-13"
-                  style="display:flex;align-items:center;gap:18px;padding:20px 22px;border:2px solid var(--gold-primary);background:rgba(240,165,0,0.08);border-radius:12px;cursor:pointer;transition:var(--transition-smooth);position:relative;box-shadow:0 0 18px rgba(240,165,0,0.15);"
-                  onclick="selectEventOption('Ideackathon')">
-                  <input type="radio" name="event-select" value="ideackathon" data-event-name="Ideackathon"
-                    style="accent-color:var(--gold-primary);width:20px;height:20px;" checked>
-                  <div style="width:48px;height:48px;border-radius:10px;background:rgba(240,165,0,0.12);border:1px solid rgba(240,165,0,0.3);display:flex;align-items:center;justify-content:center;color:var(--gold-primary);font-size:22px;flex-shrink:0;">
-                    <i class="fa-solid fa-lightbulb"></i>
+                <!-- Event: Cyber Security Basics -->
+                <div id="opt-card-cyber_security_basics" class="event-select-opt reg-event-card" data-reg-open="false"
+                  onclick="selectEventOption('Cyber Security Basics')">
+                  <input type="radio" name="event-select" value="cyber_security_basics" data-event-name="Cyber Security Basics"
+                    style="accent-color:var(--gold-primary);width:20px;height:20px;flex-shrink:0;" disabled>
+                  <div class="reg-event-icon">
+                    <i class="fa-solid fa-shield-halved"></i>
                   </div>
-                  <div style="flex:1;">
-                    <div style="font-weight:800;font-size:17px;color:var(--text-light);margin-bottom:4px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-                      Ideackathon <span class="badge badge-gold" style="font-size:10px;padding:2px 8px;"><i class="fa-solid fa-users"></i> TEAM EVENT (1–5)</span>
-                      <span class="badge" style="font-size:10px;padding:2px 8px;background:rgba(255,255,255,0.08);color:#fff;border:1px solid rgba(255,255,255,0.18);display:inline-flex;align-items:center;gap:4px;"><img src="cloud-community-logo.jpg" alt="CC" style="width:12px;height:12px;border-radius:50%;object-fit:cover;"> &lt;CC&gt; Collab</span>
-                      <span class="badge" style="font-size:10px;padding:2px 8px;background:rgba(240,165,0,0.15);color:var(--gold-light);border:1px solid rgba(240,165,0,0.3);"><i class="fa-solid fa-clock"></i> Closes Sept 13</span>
+                  <div style="flex:1;min-width:0;">
+                    <div style="font-weight:800;font-size:17px;color:var(--text-light);margin-bottom:6px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+                      Cyber Security Basics <span class="badge badge-gold" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-user"></i> INDIVIDUAL SESSION</span>
+                      <span id="opt-status-cyber_security_basics" class="badge badge-locked" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-lock"></i> LOCKED</span>
+                      <span id="opt-seats-cyber_security_basics" class="badge badge-gold" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-chair"></i> 210 Seats Cap</span>
                     </div>
-                    <div style="font-size:13px;color:var(--text-muted);line-height:1.4;margin-bottom:8px;">
-                      Idea Pitching &amp; Innovation Challenge &nbsp;·&nbsp; <strong style="color:var(--gold-light)">₹50/head + ₹5 platform fee (₹55/member)</strong>
-                      <br><span style="font-size:12px;color:rgba(255,255,255,0.7);"><i class="fa-solid fa-shield-halved" style="color:var(--gold-primary);"></i> Team registration &amp; payment are managed on the <strong>Teams Page</strong> (Team Leader pays for squad).</span>
+                    <div style="font-size:13.5px;color:var(--text-light);line-height:1.45;">
+                      Hands-on introduction to cybersecurity fundamentals &nbsp;·&nbsp; <strong style="color:var(--magma-primary);">Free Registration</strong>
                     </div>
-                    <button type="button" class="btn-gold" style="padding: 6px 14px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px;" onclick="event.stopPropagation(); startRegistrationFor('Ideackathon');">
-                      <i class="fa-solid fa-users"></i> Form Squad on Teams Page &rarr;
-                    </button>
                   </div>
-                  <span id="opt-badge-ideackathon" class="badge badge-gold" style="font-size:11px;padding:4px 10px;margin-left:auto;align-self:flex-start;"><i class="fa-solid fa-circle-check"></i> SELECTED</span>
-                </div>
-
-                <!-- Event 2: Appdevelopment workshop -->
-                <div id="opt-card-appdev_workshop" class="event-select-opt" data-end-date="2026-09-13"
-                  style="display:flex;align-items:center;gap:18px;padding:20px 22px;border:2px solid rgba(33,150,243,0.3);background:rgba(33,150,243,0.03);border-radius:12px;cursor:pointer;transition:var(--transition-smooth);position:relative;opacity:0.85;"
-                  onclick="selectEventOption('Appdevelopment workshop')">
-                  <input type="radio" name="event-select" value="appdev_workshop" data-event-name="Appdevelopment workshop"
-                    style="accent-color:var(--blue-accent);width:20px;height:20px;">
-                  <div style="width:48px;height:48px;border-radius:10px;background:rgba(33,150,243,0.12);border:1px solid rgba(33,150,243,0.3);display:flex;align-items:center;justify-content:center;color:var(--blue-accent);font-size:22px;flex-shrink:0;">
-                    <i class="fa-solid fa-laptop-code"></i>
-                  </div>
-                  <div style="flex:1;">
-                    <div style="font-weight:800;font-size:17px;color:var(--text-light);margin-bottom:4px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-                      Appdevelopment workshop <span class="badge badge-blue" style="font-size:10px;padding:2px 8px;"><i class="fa-solid fa-user"></i> SOLO WORKSHOP</span>
-                      <span class="badge" style="font-size:10px;padding:2px 8px;background:rgba(255,255,255,0.08);color:#fff;border:1px solid rgba(255,255,255,0.18);display:inline-flex;align-items:center;gap:4px;"><img src="cloud-community-logo.jpg" alt="CC" style="width:12px;height:12px;border-radius:50%;object-fit:cover;"> &lt;CC&gt; Collab</span>
-                      <span class="badge" style="font-size:10px;padding:2px 8px;background:rgba(33,150,243,0.15);color:#8ec5ff;border:1px solid rgba(33,150,243,0.3);"><i class="fa-solid fa-clock"></i> Closes Sept 13</span>
-                    </div>
-                    <div style="font-size:13px;color:var(--text-muted);line-height:1.4;margin-bottom:8px;">
-                      Hands-on Web &amp; Mobile App Engineering &nbsp;·&nbsp; <strong style="color:var(--blue-accent)">Solo Pass: ₹30 + ₹5 platform fee (Total ₹35)</strong>
-                      <br><span style="font-size:12px;color:rgba(255,255,255,0.7);"><i class="fa-solid fa-user-check" style="color:var(--blue-accent);"></i> Individual registration. Register directly below.</span>
-                    </div>
-                    <button type="button" class="btn-ghost" style="padding: 6px 14px; font-size: 12px; border-color: var(--blue-accent); color: var(--blue-accent); display: inline-flex; align-items: center; gap: 6px;" onclick="event.stopPropagation(); startRegistrationFor('Appdevelopment workshop');">
-                      <i class="fa-solid fa-laptop-code"></i> Register Solo (₹35) &rarr;
-                    </button>
-                  </div>
-                  <span id="opt-badge-appdev_workshop" class="badge badge-blue" style="font-size:11px;padding:4px 10px;margin-left:auto;display:none;align-self:flex-start;"><i class="fa-solid fa-circle-check"></i> SELECTED</span>
+                  <span id="opt-badge-cyber_security_basics" class="badge badge-locked reg-event-badge"><i class="fa-solid fa-lock"></i> LOCKED</span>
                 </div>
               </div>
-              <button id="reg-step-1-btn" class="btn-gold" onclick="regNext(1)" style="width:100%;justify-content:center;padding:14px;font-size:14px;letter-spacing:1px;background:linear-gradient(135deg, #f0a500, #c59b27);color:#111111;border-color:#f0a500;"><i class="fa-solid fa-people-group"></i> GO TO TEAMS TO FORM SQUAD &amp; REGISTER &rarr;</button>
+              <button id="reg-step-1-btn" class="btn-gold btn-locked" disabled onclick="regNext(1)" style="width:100%;justify-content:center;padding:14px;font-size:13px;letter-spacing:1px;opacity:0.7;cursor:not-allowed;"><i class="fa-solid fa-lock"></i> REGISTRATIONS NOT OPEN YET</button>
             </div>
           </div>
         </div>
 
         <!-- Step 2: Details -->
         <div id="reg-panel-2" style="display:none;">
-          <div class="glass-card" style="max-width:720px;margin:0 auto;">
+          <div class="glass-card reg-shell-card">
             <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
               <div class="card-title"><i class="fa-solid fa-user-pen"></i> Registration Details</div>
-              <div style="font-size:11px;font-weight:700;color:var(--text-light);background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:20px;padding:3px 10px;display:inline-flex;align-items:center;gap:6px;">
-                <img src="cloud-community-logo.jpg" alt="CC" style="width:14px;height:14px;border-radius:50%;object-fit:cover;">
-                <span>CodeMiners × Cloud Community &lt;CC&gt;</span>
-              </div>
             </div>
             <div class="card-body">
-              <!-- Dynamic Event Summary Banner (Solo Workshop vs Team Ideackathon) -->
+              <!-- Dynamic Event Summary Banner -->
               <div id="reg-event-summary-banner" style="margin-bottom: 20px;"></div>
 
               <form id="reg-details-form" style="display:flex;flex-direction:column;gap:18px;">
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+                <div class="reg-form-grid">
                   <div><label class="input-label">FULL NAME</label>
                     <div class="input-wrap"><i class="fa-solid fa-user input-ico"></i><input type="text"
                         class="field-input" id="r-name" placeholder="Enter your full name" required></div>
                   </div>
                   <div><label class="input-label">EMAIL</label>
                     <div class="input-wrap"><i class="fa-solid fa-envelope input-ico"></i><input type="email"
-                        class="field-input" id="r-email" required></div>
+                        class="field-input" id="r-email" placeholder="Enter your email" required></div>
                   </div>
-                  <div><label class="input-label">PHONE</label>
-                    <div class="input-wrap"><i class="fa-solid fa-phone input-ico"></i><input type="tel"
-                        class="field-input" id="r-phone" placeholder="Enter your phone number" required></div>
-                  </div>
-                  <div><label class="input-label">COLLEGE / INSTITUTION</label>
-                    <div class="input-wrap"><i class="fa-solid fa-building-columns input-ico"></i><input type="text"
-                        class="field-input" id="r-college" placeholder="Enter your college" required></div>
+                  <div id="pin-wrap">
+                    <label class="input-label">PIN NUMBER</label>
+                    <div class="input-wrap">
+                      <i class="fa-solid fa-id-card input-ico"></i>
+                      <input type="text" class="field-input" id="r-pin" placeholder="e.g. 25054-CPS-001" required>
+                    </div>
+                    <div id="r-pin-hint" style="font-size:11px;color:var(--text-muted);margin-top:5px;">Format: 25054-CODE-001 (2nd Yr) · 26054-CODE-001 (1st Yr)</div>
                   </div>
                   <div>
-                    <label class="input-label">STUDY YEAR</label>
+                    <label class="input-label">YEAR OF STUDY</label>
                     <div class="input-wrap">
                       <i class="fa-solid fa-graduation-cap input-ico"></i>
-                      <select class="field-input select-field" id="r-year" onchange="toggleIdField()">
+                      <select class="field-input select-field" id="r-year" onchange="toggleIdField()" required>
                         <option value="first" style="background:var(--dark-stone);">First Year</option>
                         <option value="second" style="background:var(--dark-stone);" selected>Second Year</option>
-                        <option value="third" style="background:var(--dark-stone);">Third Year</option>
-                        <option value="fourth" style="background:var(--dark-stone);">Fourth Year</option>
                       </select>
                     </div>
                   </div>
-                  <div id="pin-wrap">
-                    <label class="input-label">COLLEGE PIN</label>
+                  <div class="reg-branch-field">
+                    <label class="input-label">BRANCH</label>
                     <div class="input-wrap">
-                      <i class="fa-solid fa-id-card input-ico"></i>
-                      <input type="text" class="field-input" id="r-pin" placeholder="Enter your College PIN">
+                      <i class="fa-solid fa-code-branch input-ico"></i>
+                      <select class="field-input select-field" id="r-branch" onchange="updatePinFieldHint('r-year', 'r-branch', 'r-pin', 'r-pin-hint')" required>
+                        <option value="" style="background:var(--dark-stone);" disabled selected>Select your branch</option>
+                        <option value="CPS" style="background:var(--dark-stone);">Cyber Physical Systems and Security (CPS)</option>
+                        <option value="CS" style="background:var(--dark-stone);">Computer Science (CS)</option>
+                        <option value="AI" style="background:var(--dark-stone);">Artificial Intelligence (AI)</option>
+                        <option value="CCB" style="background:var(--dark-stone);">Cloud Computing and Big Data (CCB)</option>
+                      </select>
                     </div>
                   </div>
                   <div id="hall-ticket-wrap" style="display:none;">
-                    <label class="input-label">COLLEGE PIN</label>
+                    <label class="input-label">PIN NUMBER</label>
                     <div class="input-wrap">
                       <i class="fa-solid fa-id-card input-ico"></i>
                       <input type="text" class="field-input" id="r-hallticket" placeholder="Enter your College PIN">
                     </div>
                   </div>
-                  <!-- Existing Team Notice for Ideackathon (hidden for solo workshop) -->
+                  <!-- Existing Team Notice -->
                   <div id="r-existing-team-notice" style="display:none !important; grid-column: 1 / -1; margin-bottom: 4px;"></div>
 
                   <div style="grid-column: 1 / -1; display:none !important;" id="r-role-wrap">
@@ -635,7 +582,7 @@
                   <!-- Team Leader specific fields (hidden for solo workshop) -->
                   <div id="team-leader-fields"
                     style="display:none !important; grid-column: 1 / -1; border-top: 1px solid var(--rock-border); padding-top: 16px; margin-top: 8px;">
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+                    <div class="reg-form-grid">
                       <div>
                         <label class="input-label">TEAM NAME</label>
                         <div class="input-wrap">
@@ -662,12 +609,8 @@
                     </div>
 
                     <!-- Dynamic Fee Calculation Preview -->
-                    <div id="ideackathon-fee-calc"
-                      style="font-size: 12px; color: var(--gold-light); margin-top: 12px; padding: 10px 14px; background: rgba(240,165,0,0.08); border-radius: 8px; border: 1px solid rgba(240,165,0,0.25);">
-                      <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span><strong>5 Members</strong>: 5 × (₹50 Fee + ₹5 Platform Fee)</span>
-                        <span style="font-weight:800; font-size:14px; color:var(--gold-primary);">Total: ₹275</span>
-                      </div>
+                    <div id="team-fee-calc"
+                      style="display:none; font-size: 12px; color: var(--gold-light); margin-top: 12px; padding: 10px 14px; background: rgba(240,165,0,0.08); border-radius: 8px; border: 1px solid rgba(240,165,0,0.25);">
                     </div>
 
                     <div style="margin-top: 16px;">
@@ -694,12 +637,12 @@
                     </div>
                   </div>
                 </div>
-                <div style="display:flex; gap:14px; margin-top:16px;">
+                <div class="reg-actions-row" style="display:flex; gap:14px; margin-top:16px;">
                   <button type="button" class="btn-ghost"
-                    style="flex: 1; padding: 14px 0; justify-content: center; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: var(--text-light);"
+                    style="flex: 1; padding: 14px 12px; min-height: 46px; justify-content: center; border: 1px solid var(--rock-border-hover); border-radius: 8px; color: var(--text-light);"
                     onclick="regBack(2)"><i class="fa-solid fa-arrow-left"></i> BACK</button>
                   <button type="button" class="btn-gold"
-                    style="flex: 1; padding: 14px 0; justify-content: center; border-radius: 6px;" id="reg-step-2-btn"
+                    style="flex: 1; padding: 14px 12px; min-height: 46px; justify-content: center; border-radius: 8px;" id="reg-step-2-btn"
                     onclick="regNext(2)"><i class="fa-solid fa-check"></i> SUBMIT</button>
                 </div>
               </form>
@@ -730,21 +673,21 @@
 
             <div class="card-body" style="padding: 24px;">
               <!-- Order Details Summary -->
-              <div
-                style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.04); padding: 14px 16px; border-radius: 8px; margin-bottom: 24px;">
+              <div class="rp-summary-box"
+                style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: 8px; margin-bottom: 24px;">
                 <div>
                   <div
                     style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700;">
                     Registration Fee</div>
-                  <div id="rp-team-details" style="font-weight: 700; color: #fff; margin-top: 3px; font-size: 13px;">
-                    Appdevelopment workshop (Solo Pass · ₹35)</div>
+                  <div id="rp-team-details" style="font-weight: 700; color: var(--text-light); margin-top: 3px; font-size: 13px;">
+                    Event Registration</div>
                 </div>
                 <div style="text-align: right;">
                   <div
                     style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700;">
                     Amount Payable</div>
                   <div id="rp-amount"
-                    style="font-size: 18px; font-weight: 800; color: #3395ff; margin-top: 3px; text-shadow: 0 0 10px rgba(51,149,255,0.25);">
+                    style="font-size: 18px; font-weight: 800; color: #3395ff; margin-top: 3px;">
                     ₹0</div>
                 </div>
               </div>
@@ -761,13 +704,13 @@
               </div>
 
               <!-- Footer / Go Back -->
-              <div
-                style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 20px;">
+              <div class="rp-footer-row"
+                style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--rock-border); padding-top: 20px;">
                 <button type="button" class="btn-ghost"
-                  style="padding: 10px 16px; border: 1px solid rgba(255,255,255,0.2); color: var(--text-light); border-radius: 6px; font-size: 13px;"
+                  style="padding: 10px 16px; min-height: 44px; border: 1px solid var(--rock-border-hover); color: var(--text-light); border-radius: 6px; font-size: 13px;"
                   onclick="regBack(3)"><i class="fa-solid fa-arrow-left"></i> BACK</button>
                 <div
-                  style="display: flex; align-items: center; gap: 4px; font-size: 10px; color: rgba(255,255,255,0.25);">
+                  style="display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--text-dim);">
                   <i class="fa-solid fa-shield-halved"></i> Secured by Razorpay API
                 </div>
               </div>
@@ -783,6 +726,16 @@
             <div class="receipt-icon"><i class="fa-solid fa-circle-check"></i></div>
             <div class="receipt-title">Registration Confirmed!</div>
             <div class="receipt-id" id="receipt-id">REG-CM-2025-0001</div>
+            <div id="receipt-entry-pass-wrap" class="entry-pass-box" style="display:none;">
+              <div class="entry-pass-label"><i class="fa-solid fa-qrcode"></i> AUDITORIUM ENTRY PASS</div>
+              <div class="entry-pass-qr-frame">
+                <img id="receipt-entry-qr" width="180" height="180" alt="Entry Pass QR Code">
+              </div>
+              <p id="receipt-entry-qr-note" class="entry-pass-note">Show this QR at the auditorium entrance. Single-use per registered seat — do not share screenshots.</p>
+              <button type="button" class="btn-ghost" onclick="downloadReceiptQR()" style="padding:8px 14px;font-size:12px;border:1px solid var(--rock-border-hover);justify-content:center;margin:0 auto;">
+                <i class="fa-solid fa-download"></i> Save Entry Pass
+              </button>
+            </div>
             <table class="receipt-table" style="margin-bottom:24px;">
               <tr>
                 <td class="rt-label">Event</td>
@@ -797,20 +750,31 @@
                 <td class="rt-val" id="receipt-email">—</td>
               </tr>
               <tr>
+                <td class="rt-label">PIN Number</td>
+                <td class="rt-val" id="receipt-pin">—</td>
+              </tr>
+              <tr>
+                <td class="rt-label">Year &amp; Branch</td>
+                <td class="rt-val" id="receipt-year-branch">—</td>
+              </tr>
+              <tr>
                 <td class="rt-label">Status</td>
-                <td class="rt-val"><span class="badge badge-green">Confirmed</span></td>
+                <td class="rt-val"><span class="badge badge-green" id="receipt-status">Confirmed</span></td>
               </tr>
               <tr>
                 <td class="rt-label">Amount Paid</td>
-                <td class="rt-val" id="receipt-amount" style="font-weight:700;color:var(--gold-light);">—</td>
+                <td class="rt-val" id="receipt-amount" style="font-weight:700;color:var(--magma-primary);">—</td>
               </tr>
               <tr>
                 <td class="rt-label">Payment ID</td>
-                <td class="rt-val" id="receipt-payment-id" style="font-family:monospace;font-size:11px;color:rgba(255,255,255,0.7);">—</td>
+                <td class="rt-val" id="receipt-payment-id" style="font-family:monospace;font-size:11px;color:var(--text-muted);">—</td>
+              </tr>
+              <tr>
+                <td class="rt-label">Registered On</td>
+                <td class="rt-val" id="receipt-date">—</td>
               </tr>
             </table>
-            <button class="btn-gold" onclick="regReset()"><i class="fa-solid fa-rotate-right"></i> NEW
-              REGISTRATION</button>
+            <button class="btn-gold" onclick="regReset()"><i class="fa-solid fa-arrow-left"></i> BACK TO EVENTS</button>
           </div>
         </div>
 
@@ -912,8 +876,8 @@
         </div>
 
         <!-- Shared Container for the Morphing Canvas and Interactive Cards -->
-        <div class="glass-effect-container" id="contact-effect-container"
-          style="max-width:1000px; margin:0 auto; padding: 20px; overflow: visible;">
+        <div class="glass-effect-container contact-shell" id="contact-effect-container"
+          style="max-width:1000px; margin:0 auto; overflow: visible;">
           <!-- The Morphing Canvas behind the cards -->
           <div class="glass-bg-canvas" id="contact-bg-canvas">
             <div class="glass-bg-blob" id="blob-card-email"></div>
@@ -925,16 +889,16 @@
 
           <!-- The crisp foreground grid -->
           <div class="contact-grid"
-            style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:28px; position:relative; z-index:2; overflow: visible;">
+            style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap:20px; position:relative; z-index:2; overflow: visible;">
 
             <!-- Card 1: Email -->
             <a href="mailto:codeminerscommunity@gmail.com" class="glass-content-card contact-card" id="card-email"
-              style="text-decoration:none; display:flex; align-items:center; gap:18px; padding:24px;">
+              style="text-decoration:none; display:flex; align-items:center; gap:16px; padding:20px;">
               <div class="glass-shimmer"></div>
-              <div
-                style="width:60px; height:60px; border-radius:14px; background:rgba(255,255,255,0.08); display:flex; align-items:center; justify-content:center; box-shadow: inset 0 1px 1px rgba(255,255,255,0.15);">
+              <div class="contact-ico-box"
+                style="width:56px; height:56px; flex-shrink:0; border-radius:14px; background:rgba(255,255,255,0.14); display:flex; align-items:center; justify-content:center; box-shadow: inset 0 1px 1px rgba(255,255,255,0.2);">
                 <!-- Google Gmail Logo SVG -->
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="52 42 88 66" width="32" height="32"
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="52 42 88 66" width="30" height="30"
                   style="display:block;">
                   <path fill="#4285f4" d="M58 108h14V74L52 59v43c0 3.32 2.69 6 6 6" />
                   <path fill="#34a853" d="M120 108h14c3.32 0 6-2.69 6-6V59l-20 15" />
@@ -944,11 +908,9 @@
                 </svg>
               </div>
               <div style="flex:1; min-width: 0;">
-                <div class="vibrant-label" style="font-size:18px; margin-bottom:4px;">Email Us</div>
-                <div class="glass-text-plate" style="padding:4px 8px; margin-top:2px;">
-                  <div
-                    style="font-size:13px; color:rgba(255,255,255,0.75); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    codeminerscommunity@gmail.com</div>
+                <div class="vibrant-label" style="font-size:17px; margin-bottom:4px;">Email Us</div>
+                <div class="glass-text-plate" style="padding:5px 10px; margin-top:2px;">
+                  <div class="contact-card-sub">codeminerscommunity@gmail.com</div>
                 </div>
               </div>
             </a>
@@ -956,36 +918,32 @@
             <!-- Card 2: WhatsApp -->
             <a href="https://chat.whatsapp.com/IotcXnOO81l07wY9Ft0QeC" target="_blank"
               class="glass-content-card contact-card" id="card-whatsapp"
-              style="text-decoration:none; display:flex; align-items:center; gap:18px; padding:24px;">
+              style="text-decoration:none; display:flex; align-items:center; gap:16px; padding:20px;">
               <div class="glass-shimmer"></div>
-              <div
-                style="width:60px; height:60px; border-radius:14px; background:rgba(37,211,102,0.12); display:flex; align-items:center; justify-content:center; font-size:28px; color:#25D366; box-shadow: inset 0 1px 1px rgba(255,255,255,0.15);">
+              <div class="contact-ico-box"
+                style="width:56px; height:56px; flex-shrink:0; border-radius:14px; background:rgba(37,211,102,0.12); display:flex; align-items:center; justify-content:center; font-size:26px; color:#25D366; box-shadow: inset 0 1px 1px rgba(255,255,255,0.2);">
                 <i class="fa-brands fa-whatsapp"></i>
               </div>
               <div style="flex:1; min-width: 0;">
-                <div class="vibrant-label" style="font-size:18px; margin-bottom:4px;">WhatsApp</div>
-                <div class="glass-text-plate" style="padding:4px 8px; margin-top:2px;">
-                  <div
-                    style="font-size:13px; color:rgba(255,255,255,0.75); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    Join our community group</div>
+                <div class="vibrant-label" style="font-size:17px; margin-bottom:4px;">WhatsApp</div>
+                <div class="glass-text-plate" style="padding:5px 10px; margin-top:2px;">
+                  <div class="contact-card-sub">Join our community group</div>
                 </div>
               </div>
             </a>
 
             <!-- Card 3: YouTube -->
             <a href="https://www.youtube.com/@CodeMiners-2026" target="_blank" class="glass-content-card contact-card"
-              id="card-youtube" style="text-decoration:none; display:flex; align-items:center; gap:18px; padding:24px;">
+              id="card-youtube" style="text-decoration:none; display:flex; align-items:center; gap:16px; padding:20px;">
               <div class="glass-shimmer"></div>
-              <div
-                style="width:60px; height:60px; border-radius:14px; background:rgba(255,0,0,0.12); display:flex; align-items:center; justify-content:center; font-size:28px; color:#FF0000; box-shadow: inset 0 1px 1px rgba(255,255,255,0.15);">
+              <div class="contact-ico-box"
+                style="width:56px; height:56px; flex-shrink:0; border-radius:14px; background:rgba(255,0,0,0.12); display:flex; align-items:center; justify-content:center; font-size:26px; color:#FF0000; box-shadow: inset 0 1px 1px rgba(255,255,255,0.2);">
                 <i class="fa-brands fa-youtube"></i>
               </div>
               <div style="flex:1; min-width: 0;">
-                <div class="vibrant-label" style="font-size:18px; margin-bottom:4px;">YouTube</div>
-                <div class="glass-text-plate" style="padding:4px 8px; margin-top:2px;">
-                  <div
-                    style="font-size:13px; color:rgba(255,255,255,0.75); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    Watch our latest tutorials</div>
+                <div class="vibrant-label" style="font-size:17px; margin-bottom:4px;">YouTube</div>
+                <div class="glass-text-plate" style="padding:5px 10px; margin-top:2px;">
+                  <div class="contact-card-sub">Watch our latest tutorials</div>
                 </div>
               </div>
             </a>
@@ -993,18 +951,16 @@
             <!-- Card 4: LinkedIn -->
             <a href="https://www.linkedin.com/in/codeminers-community/" target="_blank"
               class="glass-content-card contact-card" id="card-linkedin"
-              style="text-decoration:none; display:flex; align-items:center; gap:18px; padding:24px;">
+              style="text-decoration:none; display:flex; align-items:center; gap:16px; padding:20px;">
               <div class="glass-shimmer"></div>
-              <div
-                style="width:60px; height:60px; border-radius:14px; background:rgba(10,102,194,0.12); display:flex; align-items:center; justify-content:center; font-size:28px; color:#0A66C2; box-shadow: inset 0 1px 1px rgba(255,255,255,0.15);">
+              <div class="contact-ico-box"
+                style="width:56px; height:56px; flex-shrink:0; border-radius:14px; background:rgba(10,102,194,0.12); display:flex; align-items:center; justify-content:center; font-size:26px; color:#0A66C2; box-shadow: inset 0 1px 1px rgba(255,255,255,0.2);">
                 <i class="fa-brands fa-linkedin-in"></i>
               </div>
               <div style="flex:1; min-width: 0;">
-                <div class="vibrant-label" style="font-size:18px; margin-bottom:4px;">LinkedIn</div>
-                <div class="glass-text-plate" style="padding:4px 8px; margin-top:2px;">
-                  <div
-                    style="font-size:13px; color:rgba(255,255,255,0.75); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    Connect professionally</div>
+                <div class="vibrant-label" style="font-size:17px; margin-bottom:4px;">LinkedIn</div>
+                <div class="glass-text-plate" style="padding:5px 10px; margin-top:2px;">
+                  <div class="contact-card-sub">Connect professionally</div>
                 </div>
               </div>
             </a>
@@ -1012,18 +968,16 @@
             <!-- Card 5: Instagram -->
             <a href="https://www.instagram.com/code_miners?igsh=MXA3YTR2OWRwNjh0ag==" target="_blank"
               class="glass-content-card contact-card" id="card-instagram"
-              style="text-decoration:none; display:flex; align-items:center; gap:18px; padding:24px;">
+              style="text-decoration:none; display:flex; align-items:center; gap:16px; padding:20px;">
               <div class="glass-shimmer"></div>
-              <div
-                style="width:60px; height:60px; border-radius:14px; background:rgba(225,48,108,0.12); display:flex; align-items:center; justify-content:center; font-size:28px; color:#E1306C; box-shadow: inset 0 1px 1px rgba(255,255,255,0.15);">
+              <div class="contact-ico-box"
+                style="width:56px; height:56px; flex-shrink:0; border-radius:14px; background:rgba(225,48,108,0.12); display:flex; align-items:center; justify-content:center; font-size:26px; color:#E1306C; box-shadow: inset 0 1px 1px rgba(255,255,255,0.2);">
                 <i class="fa-brands fa-instagram"></i>
               </div>
               <div style="flex:1; min-width: 0;">
-                <div class="vibrant-label" style="font-size:18px; margin-bottom:4px;">Instagram</div>
-                <div class="glass-text-plate" style="padding:4px 8px; margin-top:2px;">
-                  <div
-                    style="font-size:13px; color:rgba(255,255,255,0.75); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    Follow our updates</div>
+                <div class="vibrant-label" style="font-size:17px; margin-bottom:4px;">Instagram</div>
+                <div class="glass-text-plate" style="padding:5px 10px; margin-top:2px;">
+                  <div class="contact-card-sub">Follow our updates</div>
                 </div>
               </div>
             </a>
@@ -1039,13 +993,13 @@
     <section class="section" id="sec-participants">
       <div class="section-inner">
         <div class="section-heading">
-          <div class="section-tag"><i class="fa-solid fa-users-viewfinder"></i> COMMUNITY</div>
-          <h1 class="section-title">Event <span class="accent">Participants</span></h1>
-          <p class="section-sub">View the list of registered participants for completed events.</p>
+          <div class="section-tag"><i class="fa-solid fa-trophy"></i> HALL OF FAME</div>
+          <h1 class="section-title">Event <span class="accent">Winners</span></h1>
+          <p class="section-sub">Celebrating our winning squads and top performers.</p>
         </div>
         <style>
           .participants-container {
-            max-width: 1400px;
+            max-width: 760px;
             margin: 0 auto;
             display: grid;
             gap: 24px;
@@ -1057,23 +1011,28 @@
             gap: 12px;
           }
 
-          #miners-grid {
-            will-change: transform, scroll-position;
-            transform: translate3d(0, 0, 0);
-            backface-visibility: hidden;
-            -webkit-overflow-scrolling: touch;
-          }
-
           .event-item {
             padding: 16px;
             border: 1.5px solid var(--rock-border);
             border-radius: 10px;
             cursor: pointer;
             transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-            background: rgba(0, 0, 0, 0.2);
+            background: var(--dark-stone-light);
             will-change: transform;
             transform: translate3d(0, 0, 0);
             backface-visibility: hidden;
+          }
+
+          .winner-details {
+            background: var(--dark-stone-mid);
+          }
+
+          body.theme-inverted .event-item {
+            background: rgba(0, 0, 0, 0.25);
+          }
+
+          body.theme-inverted .winner-details {
+            background: rgba(0, 0, 0, 0.16);
           }
 
           .event-item:hover,
@@ -1087,51 +1046,9 @@
             color: var(--text-light);
             margin-bottom: 4px;
           }
-
-          .event-item-date {
-            font-size: 12px;
-            color: var(--text-muted);
-          }
-
-          @media(min-width: 800px) {
-            .participants-container {
-              grid-template-columns: 9fr 16fr;
-              grid-template-areas:
-                "events miners"
-                "events winners";
-            }
-
-            .participants-container > .participants-box:nth-child(1) { grid-area: events; }
-            .participants-container > .participants-box:nth-child(2) { grid-area: miners; }
-            .participants-container > .participants-box:nth-child(3) { grid-area: winners; }
-
-            .participants-box {
-              height: 100%;
-              overflow-y: auto;
-            }
-          }
         </style>
         <div class="participants-container">
-          <!-- Left Box: Events (9 ratio) -->
-          <div class="glass-card no-tilt participants-box">
-            <div class="card-header">
-              <div class="card-title"><i class="fa-solid fa-calendar-check"></i> Events</div>
-            </div>
-            <div class="card-body" style="padding: 24px;" id="completed-events-list">
-              <!-- Dynamically populated -->
-            </div>
-          </div>
-          <!-- Middle Box: Miners (16 ratio) -->
-          <div class="glass-card no-tilt participants-box">
-            <div class="card-header">
-              <div class="card-title" id="participants-list-title"><i class="fa-solid fa-users"></i> Miners List</div>
-            </div>
-            <div class="card-body" style="padding: 24px;" id="participants-list-content">
-              <p style="text-align: center; color: rgba(255,255,255,0.5); margin-top: 40px;">Select an event from the
-                left to view its miners.</p>
-            </div>
-          </div>
-          <!-- Right Box: Winners List -->
+          <!-- Winners List -->
           <div class="glass-card no-tilt participants-box">
             <div class="card-header">
               <div class="card-title"><i class="fa-solid fa-trophy"></i> Winners List</div>
@@ -1146,7 +1063,7 @@
                       <span style="color: var(--gold-primary); font-size: 14px;"><i class="fa-solid fa-medal"></i> First</span>
                     </div>
                   </div>
-                  <div class="winner-details" style="display: none; padding: 16px; border: 1.5px solid var(--rock-border); border-top: none; border-radius: 0 0 10px 10px; background: rgba(0, 0, 0, 0.1); margin-top: 0px; margin-bottom: 12px;">
+                  <div class="winner-details" style="display: none; padding: 16px; border: 1.5px solid var(--rock-border); border-top: none; border-radius: 0 0 10px 10px; margin-top: 0px; margin-bottom: 12px;">
                     <ul style="list-style: none; padding: 0; margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.8;">
                       <li><strong style="color: var(--text-light);">Ishan V Narayanan</strong> - Team Lead</li>
                       <li>Bandirala Ritesh</li>
@@ -1196,9 +1113,7 @@
 
           @media(min-width: 800px) {
             .profile-16-9 {
-              max-width: 960px;
-              aspect-ratio: 16/9;
-              overflow: hidden;
+              max-width: 1040px;
               display: flex;
               flex-direction: column;
             }
@@ -1207,26 +1122,28 @@
               flex: 1;
               display: flex;
               flex-direction: column;
-              overflow-y: auto;
             }
 
             .profile-grid {
               display: grid;
               grid-template-columns: 1fr 1fr;
               gap: 32px;
-              height: 100%;
               align-items: stretch;
             }
           }
         </style>
         <div class="glass-card profile-16-9 no-tilt" id="profile-card-main">
-          <div class="card-body" style="padding: 56px 32px 40px 32px;">
-            <!-- Edit Icon with ultra-large hit area -->
-            <button class="btn-icon"
-              style="position: absolute; top: 12px; right: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--gold-primary); font-size: 18px; cursor:pointer; border-radius: 50%; background: transparent; z-index: 10;"
-              onclick="toggleEditProfile()" id="edit-profile-btn" title="Edit Profile">
-              <i class="fa-solid fa-pen-to-square"></i>
-            </button>
+          <div class="card-body profile-card-body">
+            <!-- Top Actions: Organizer Shortcut + Edit Button -->
+            <div class="profile-top-actions">
+              <a href="checkin.html" class="btn-gold profile-checkin-trigger" id="organizer-checkin-btn" style="display:none;" title="Open Door Entry Check-In Scanner">
+                <i class="fa-solid fa-qrcode"></i> Door Check-In
+              </a>
+              <button class="btn-outline profile-edit-trigger"
+                onclick="toggleEditProfile()" id="edit-profile-btn" title="Edit Profile">
+                <i class="fa-solid fa-pen-to-square"></i> Edit Profile
+              </button>
+            </div>
 
             <!-- VIEW MODE -->
             <div id="profile-view-mode" class="profile-grid">
@@ -1243,35 +1160,55 @@
                 </div>
 
                 <div
-                  style="display:flex; flex-direction:column; gap: 16px; text-align: left; background: var(--dark-stone-mid); padding: 20px; border-radius: 12px; border: 1px solid var(--rock-border);">
+                  style="display:flex; flex-direction:column; gap: 16px; text-align: left; background: var(--dark-stone-mid); padding: 18px; border-radius: 12px; border: 1px solid var(--rock-border);">
 
-                  <div
-                    style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--rock-border); padding-bottom: 12px;">
+                  <div class="profile-detail-row"
+                    style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--rock-border); padding-bottom: 12px;">
                     <span
                       style="color: var(--text-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Username</span>
-                    <span id="profile-username" style="color: var(--text-light); font-weight: 500;">—</span>
+                    <span id="profile-username" class="profile-detail-val" style="color: var(--text-light); font-weight: 500; word-break: break-word;">—</span>
                   </div>
 
-                  <div
-                    style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--rock-border); padding-bottom: 12px;">
+                  <div class="profile-detail-row"
+                    style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--rock-border); padding-bottom: 12px;">
                     <span
                       style="color: var(--text-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Full
                       Name</span>
-                    <span id="profile-fullname" style="color: var(--text-light); font-weight: 500;">—</span>
+                    <span id="profile-fullname" class="profile-detail-val" style="color: var(--text-light); font-weight: 500; word-break: break-word;">—</span>
                   </div>
 
-                  <div
-                    style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--rock-border); padding-bottom: 12px;">
+                  <div class="profile-detail-row"
+                    style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--rock-border); padding-bottom: 12px;">
                     <span
                       style="color: var(--text-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Email</span>
-                    <span id="profile-email" style="color: var(--text-light); font-weight: 500;">—</span>
+                    <span id="profile-email" class="profile-detail-val" style="color: var(--text-light); font-weight: 500; word-break: break-all;">—</span>
                   </div>
 
-                  <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span
-                      style="color: var(--text-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">PIN
-                      Number</span>
-                    <span id="profile-pin" style="color: var(--text-light); font-weight: 500;">—</span>
+                  <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                      <span
+                        style="color: var(--text-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">PIN
+                        Number</span>
+                      <div style="display: flex; align-items: center; gap: 10px;">
+                        <span id="profile-pin" style="color: var(--text-light); font-weight: 600;">—</span>
+                        <button type="button" id="inline-pin-edit-btn" onclick="toggleInlinePinEdit(true)"
+                          style="padding: 4px 10px; font-size: 11px; font-weight: 700; border-radius: 6px; border: 1px solid rgba(197,155,39,0.45); background: rgba(197,155,39,0.12); color: var(--magma-primary); cursor: pointer;">
+                          <i class="fa-solid fa-pen"></i> Update
+                        </button>
+                      </div>
+                    </div>
+                    <div id="inline-pin-editor" style="display: none; gap: 8px; align-items: center; flex-wrap: wrap;">
+                      <input type="text" class="field-input" id="inline-pin-input" placeholder="e.g. 25054-CPS-001"
+                        style="flex: 1; min-width: 150px; padding: 8px 12px; font-size: 13px;">
+                      <button type="button" id="inline-pin-save-btn" class="btn-gold" onclick="saveInlinePin()"
+                        style="padding: 8px 14px; font-size: 11px;">
+                        <i class="fa-solid fa-check"></i> Save
+                      </button>
+                      <button type="button" class="btn-ghost" onclick="toggleInlinePinEdit(false)"
+                        style="padding: 8px 12px; font-size: 11px; border: 1px solid var(--rock-border);">
+                        Cancel
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1300,6 +1237,30 @@
                   <div id="profile-projects"
                     style="color: var(--text-light); font-size: 14px; line-height: 1.6; margin: 0; word-break: break-all; flex: 1; overflow-y: auto;">
                     —</div>
+                </div>
+
+                <!-- My Certificates -->
+                <div id="my-certificates-card"
+                  style="background: var(--dark-stone); padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--rock-border); display: flex; flex-direction: column; gap: 10px;">
+                  <div
+                    style="display:flex; align-items:center; gap: 8px; border-bottom: 1px solid var(--rock-border); padding-bottom: 10px; flex-wrap: wrap;">
+                    <i class="fa-solid fa-certificate" style="color: var(--gold-primary);"></i>
+                    <span
+                      style="color: var(--text-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">My
+                      Certificates</span>
+                    <span id="certificates-status-badge" class="badge badge-locked" style="margin-left:auto; font-size:10px; padding:3px 9px;"><i
+                        class="fa-solid fa-lock"></i> LOCKED</span>
+                  </div>
+                  <div id="certificates-list-container" style="display: flex; flex-direction: column; gap: 10px;">
+                    <p style="color: var(--text-muted); font-size: 13px; line-height: 1.5; margin: 0;">
+                      Your event completion PDF certificates will unlock here once attendance is verified.
+                    </p>
+                    <button type="button" class="btn-locked" disabled
+                      style="width:100%; justify-content:center; padding:11px 16px; opacity:0.75; cursor:not-allowed;"
+                      title="Certificates will unlock after event completion and attendance verification">
+                      <i class="fa-solid fa-lock"></i> Download Your Certificate (PDF)
+                    </button>
+                  </div>
                 </div>
 
                 <div style="text-align: right; margin-top: 20px;">
@@ -1352,7 +1313,7 @@
                   <label class="input-label">PIN NUMBER</label>
                   <div class="input-wrap">
                     <i class="fa-solid fa-id-card input-ico"></i>
-                    <input type="text" class="field-input" id="edit-pin" placeholder="">
+                    <input type="text" class="field-input" id="edit-pin" placeholder="e.g. 25054-CPS-001">
                   </div>
                 </div>
               </div>
@@ -1367,21 +1328,21 @@
                       style="height:100%; min-height:90px; resize: none; border:none; padding:14px;"></textarea>
                   </div>
                 </div>
-                <div style="flex:1; display:flex; flex-direction:column;">
+                <div style="display:flex; flex-direction:column;">
                   <label class="input-label">PERSONAL PROJECTS</label>
                   <div id="edit-projects-container"
-                    style="flex:1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; padding-right: 4px; max-height: 200px;">
+                    style="overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; padding-right: 4px; min-height: 120px; max-height: 260px;">
                     <!-- Project inputs injected here -->
                   </div>
                   <button type="button" class="btn-ghost"
-                    style="border: 1px dashed rgba(255,255,255,0.2); justify-content: center; width: 100%; padding: 10px;"
+                    style="border: 1px dashed var(--rock-border-hover); justify-content: center; width: 100%; padding: 10px;"
                     onclick="addProjectField()">
                     <i class="fa-solid fa-plus"></i> Add Project
                   </button>
                 </div>
                 <div style="display:flex; gap:12px; margin-top: auto;">
                   <button class="btn-ghost"
-                    style="flex:1; padding: 18px 0; justify-content: center; border: 1px solid rgba(255,255,255,0.1); border-radius: var(--radius-md);"
+                    style="flex:1; padding: 18px 0; justify-content: center; border: 1px solid var(--rock-border-hover); border-radius: var(--radius-md);"
                     onclick="toggleEditProfile()">CANCEL</button>
                   <button class="btn-gold" style="flex:1; padding: 18px 0; justify-content: center;"
                     onclick="saveProfile()" id="save-profile-btn"><i class="fa-solid fa-check"></i> SAVE</button>
@@ -1402,7 +1363,7 @@
         <div class="section-heading">
           <div class="section-tag"><i class="fa-solid fa-people-group"></i> TEAM MANAGEMENT</div>
           <h1 class="section-title">My <span class="accent">Squad &amp; Teams</span></h1>
-          <p class="section-sub">Create your team, recruit collaborators, and manage your squad for Ideackathon (in collaboration with <strong>Cloud Community &lt;CC&gt;</strong>).</p>
+          <p class="section-sub">Create your team, recruit collaborators, and manage your squad.</p>
         </div>
 
         <!-- Event Switcher for Teams Section -->
@@ -1413,8 +1374,7 @@
           </div>
           <div style="display:flex; align-items:center; gap: 10px;">
             <select id="team-active-event-select" onchange="switchTeamSectionEvent(this.value)" class="field-input select-field" style="padding: 8px 14px; font-size: 13px; font-weight: 700; background: var(--dark-stone); border: 1.5px solid var(--gold-primary); color: #fff; min-width: 250px;">
-              <option value="Ideackathon" selected>Ideackathon (Active Sept 2026)</option>
-              <option value="CodeMiners Hackathon 2026">CodeMiners Hackathon 2026 (Past Flagship)</option>
+              <option value="CodeMiners Hackathon 2026" selected>CodeMiners Hackathon 2026 (Past Flagship)</option>
             </select>
           </div>
         </div>
@@ -1437,26 +1397,12 @@
                 <i class="fa-solid fa-circle-info"></i>
               </div>
               <div id="team-info-banner-content" style="flex: 1;">
-                <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 800; color: var(--text-light); display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
-                  Ideackathon Team Registration &amp; Payment
-                  <span style="font-size: 11px; font-weight: 700; color: #111; background: #eee; border: 1px solid #ccc; border-radius: 12px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 4px;">
-                    <img src="cloud-community-logo.jpg" alt="CC" style="width: 13px; height: 13px; border-radius: 50%; object-fit: cover;"> &lt;CC&gt; Collab
-                  </span>
+                <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 800; color: #111111;">
+                  Team Workspace
                 </h3>
                 <p style="margin: 0; font-size: 13.5px; color: #444; line-height: 1.5;">
-                  <strong>Ideackathon</strong> is an innovation pitching and prototyping challenge for teams of 1 to 5 members, hosted in official collaboration with <strong>Cloud Community &lt;CC&gt;</strong>:
+                  Manage your team, recruit teammates, and view registered members for the selected event.
                 </p>
-                <ol style="margin: 8px 0 0 0; padding-left: 20px; font-size: 13px; color: #555; line-height: 1.5;">
-                  <li><strong>Create a New Team</strong> below (which designates you as the Team Leader), OR</li>
-                  <li><strong>Accept a pending team invitation</strong> sent by another Team Leader.</li>
-                </ol>
-                <p style="margin: 10px 0 0 0; font-size: 13px; color: #666; font-style: italic;">
-                  Once your squad is assembled, the Team Leader confirms details and pays the registration fee: <strong>₹50/head + ₹5 platform fee per member</strong> (Total ₹55 per member).
-                </p>
-                <div style="margin-top: 14px; padding: 12px 14px; background: rgba(240, 165, 0, 0.08); border-left: 3px solid #f0a500; border-radius: 6px; font-size: 13px; color: #333; line-height: 1.45;">
-                  <i class="fa-solid fa-user-astronaut" style="color:#f0a500; margin-right: 6px;"></i>
-                  <strong>Participating Solo?</strong> Simply create your team below with your project/solo name (e.g. <em>"Solo - [Your Name]"</em>). You do not need to invite teammates—you can proceed directly to checkout as a 1-member squad for ₹55!
-                </div>
               </div>
             </div>
           </div>
@@ -1471,8 +1417,7 @@
                 <label class="input-label">SELECT EVENT</label>
                 <div class="input-wrap"><i class="fa-solid fa-calendar-check input-ico"></i>
                   <select class="field-input select-field" id="new-team-event" style="background:var(--dark-stone);" onchange="switchTeamSectionEvent(this.value)">
-                    <option value="Ideackathon" selected>Ideackathon (Active Team Event)</option>
-                    <option value="CodeMiners Hackathon 2026">CodeMiners Hackathon 2026 (Past Flagship)</option>
+                    <option value="CodeMiners Hackathon 2026" selected>CodeMiners Hackathon 2026 (Past Flagship)</option>
                   </select>
                 </div>
               </div>
@@ -1528,7 +1473,7 @@
               style="display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 10px;">
               <div class="card-title"><i class="fa-solid fa-shield-halved"></i> Team Overview</div>
               <div style="margin-left: auto; display: flex; align-items: center; gap: 8px;">
-                <span class="badge badge-gold" id="team-event-badge" style="font-size: 11px; padding: 4px 10px;">Ideackathon</span>
+                <span class="badge badge-gold" id="team-event-badge" style="font-size: 11px; padding: 4px 10px;">Event</span>
                 <span class="badge badge-green" id="team-size-badge" style="font-size: 11px; padding: 4px 10px;">1 / 5 members</span>
               </div>
             </div>
@@ -1590,7 +1535,7 @@
   </div><!-- /.page-wrapper -->
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="portal-script.min.js?v=32"></script>
+  <script src="portal-script.min.js?v=37"></script>
   <script>
     // Initialize theme from localStorage immediately to prevent color flash
     (function() {
@@ -1666,11 +1611,56 @@
       return jsonStr;
     }
 
+    // Helper sanitizers for inline script rendering
+    function escPortalHtml(v) {
+      return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+    function safePortalUrl(url) {
+      const s = String(url || '').trim();
+      return /^https?:\/\//i.test(s) ? s : '';
+    }
+
     // Populate profile section with Firebase user info
     auth.onAuthStateChanged(async function (user) {
       window.currentUser = user; // Set global user variable for portal-script.js
       if (user) {
-        // Ensure profile exists and has a validated Full Name
+        const displayEl = document.getElementById('profile-display-name');
+        const usernameEl = document.getElementById('profile-username');
+        const fullnameEl = document.getElementById('profile-fullname');
+        const emailEl = document.getElementById('profile-email');
+        const pinEl = document.getElementById('profile-pin');
+        const aboutEl = document.getElementById('profile-about');
+        const projectsEl = document.getElementById('profile-projects');
+
+        const userFullName = user.displayName || 'CodeMiner';
+        const userUsername = (user.email || '').split('@')[0];
+
+        if (displayEl) displayEl.textContent = userFullName;
+        if (usernameEl) usernameEl.textContent = userUsername;
+        if (emailEl) emailEl.textContent = user.email || '—';
+
+        const checkinShortcutBtn = document.getElementById('organizer-checkin-btn');
+        if (checkinShortcutBtn) {
+          const emailLower = (user.email || '').trim().toLowerCase();
+          const isOrganizer = emailLower === 'ishanvn09@gmail.com' || emailLower === 'bavikadic@gmail.com';
+          checkinShortcutBtn.style.display = isOrganizer ? 'inline-flex' : 'none';
+        }
+
+        // Pre-fill edit fields
+        document.getElementById('edit-email').value = user.email || '';
+        document.getElementById('edit-username').value = userUsername;
+        document.getElementById('edit-fullname').value = userFullName;
+
+        // Pre-fill event registration fields
+        const regNameEl = document.getElementById('r-name');
+        const regEmailEl = document.getElementById('r-email');
+        if (regNameEl) regNameEl.value = userFullName;
+        if (regEmailEl) regEmailEl.value = user.email || '';
+
+        // Start registrations and certificates sync in parallel with profile fetch
+        const regSyncPromise = typeof syncUserRegistrations === 'function' ? syncUserRegistrations() : Promise.resolve();
+        const certSyncPromise = typeof syncUserCertificates === 'function' ? syncUserCertificates() : Promise.resolve();
+
         let profile = null;
         try {
           const { data: dbProfile, error: profileError } = await supabaseClient
@@ -1684,107 +1674,23 @@
           console.error("Error reading profile:", err);
         }
 
-        let dbUsername = (profile && profile.username) ? profile.username.trim() : '';
-        let fullName = (profile && profile.full_name) ? profile.full_name.trim() : '';
+        const dbUsername = (profile && profile.username) ? profile.username.trim() : '';
+        const fullName = (profile && profile.full_name) ? profile.full_name.trim() : '';
+        const existingPin = (profile && profile.pin) ? decryptData(profile.pin, user.uid).trim() : '';
+        const existingYear = (profile && profile.year) ? profile.year.trim() : '';
+        const existingBranch = (profile && profile.branch) ? profile.branch.trim() : '';
 
-        let needsUpsert = false;
-
-        if (!dbUsername) {
-          while (!dbUsername) {
-            let input = prompt("Enter your Username (letters, numbers, underscores only):");
-            if (input === null) {
-              await auth.signOut();
-              window.location.href = 'index.html';
-              return;
-            }
-            input = input.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-            if (!input) {
-              alert("Username is required and must contain valid characters.");
-              continue;
-            }
-
-            const { data: existing, error: err } = await supabaseClient
-              .from('profiles')
-              .select('id')
-              .eq('username', input)
-              .maybeSingle();
-
-            if (existing && existing.id !== user.uid) {
-              alert("That username is already taken. Please choose another.");
-            } else {
-              dbUsername = input;
-            }
-          }
-          needsUpsert = true;
+        if (!dbUsername || !fullName || !existingPin || !existingYear || !existingBranch) {
+          openOnboardingModal(user, profile, {
+            username: dbUsername,
+            fullName: fullName || user.displayName || '',
+            pin: existingPin,
+            year: existingYear || 'second',
+            branch: existingBranch
+          });
         }
-
-        if (!fullName) {
-          fullName = prompt("Enter your Full Name (NOTE: You cannot change this later. For corrections, contact support at codeminerscommunity@gmail.com):");
-          while (!fullName || !fullName.trim()) {
-            if (fullName === null) {
-              await auth.signOut();
-              window.location.href = 'index.html';
-              return;
-            }
-            fullName = prompt("Full Name is required. Enter your Full Name (NOTE: You cannot change this later. For corrections, contact support at codeminerscommunity@gmail.com):");
-          }
-          fullName = fullName.trim();
-          needsUpsert = true;
-        }
-
-        if (needsUpsert) {
-          const { error: upsertError } = await supabaseClient
-            .from('profiles')
-            .upsert({
-              id: user.uid,
-              email: user.email || '',
-              full_name: fullName,
-              username: dbUsername,
-              created_at: profile ? profile.created_at : new Date().toISOString()
-            });
-          if (upsertError) {
-            console.error("Error upserting profile:", upsertError);
-          } else {
-            // Reload page to display changes cleanly
-            window.location.reload();
-            return;
-          }
-        }
-        const displayEl = document.getElementById('profile-display-name');
-        const usernameEl = document.getElementById('profile-username');
-        const fullnameEl = document.getElementById('profile-fullname');
-        const emailEl = document.getElementById('profile-email');
-        const pinEl = document.getElementById('profile-pin');
-        const aboutEl = document.getElementById('profile-about');
-        const projectsEl = document.getElementById('profile-projects');
-
-        const userFullName = user.displayName || 'CodeMiner';
-        const userUsername = user.email.split('@')[0];
-
-        if (displayEl) displayEl.textContent = userFullName;
-        if (usernameEl) usernameEl.textContent = userUsername;
-        if (emailEl) emailEl.textContent = user.email || '—';
-
-        // Pre-fill edit fields
-        document.getElementById('edit-email').value = user.email || '';
-        document.getElementById('edit-username').value = userUsername;
-        document.getElementById('edit-fullname').value = userFullName;
-
-        // Pre-fill event registration fields
-        const regNameEl = document.getElementById('r-name');
-        const regEmailEl = document.getElementById('r-email');
-        if (regNameEl) regNameEl.value = userFullName;
-        if (regEmailEl) regEmailEl.value = user.email || '';
 
         try {
-          const { data: profile, error: profileError } = await supabaseClient
-            .from('profiles')
-            .select('*')
-            .eq('id', user.uid)
-            .maybeSingle();
-
-          if (profileError) throw profileError;
-
           if (profile) {
             currentUserDoc = profile;
 
@@ -1814,13 +1720,30 @@
               decryptedProjects = Array.isArray(profile.projects) ? profile.projects : [];
             }
 
-            if (decryptedPin && pinEl) {
-              pinEl.textContent = decryptedPin;
-              document.getElementById('edit-pin').value = decryptedPin;
+            const normalizedProfilePin = window.normalizeCollegePin ? window.normalizeCollegePin(decryptedPin) : String(decryptedPin || '').trim().toUpperCase();
+            if (normalizedProfilePin && pinEl) {
+              pinEl.textContent = normalizedProfilePin;
+              document.getElementById('edit-pin').value = normalizedProfilePin;
+              const inlinePinInput = document.getElementById('inline-pin-input');
+              if (inlinePinInput) inlinePinInput.value = normalizedProfilePin;
+              const regPinEl = document.getElementById('r-pin');
+              if (regPinEl && !regPinEl.value) regPinEl.value = normalizedProfilePin;
             } else if (pinEl) {
               pinEl.textContent = 'Not provided';
               document.getElementById('edit-pin').value = '';
+              const inlinePinInput = document.getElementById('inline-pin-input');
+              if (inlinePinInput) inlinePinInput.value = '';
             }
+
+            const regYearEl = document.getElementById('r-year');
+            if (regYearEl) {
+              regYearEl.value = (profile.year === 'first' || profile.year === 'second') ? profile.year : 'second';
+            }
+            const regBranchEl = document.getElementById('r-branch');
+            if (regBranchEl) {
+              regBranchEl.value = (window.isValidBranchCode ? window.isValidBranchCode(profile.branch) : false) ? profile.branch : '';
+            }
+            if (window.updatePinFieldHint) window.updatePinFieldHint('r-year', 'r-branch', 'r-pin', 'r-pin-hint');
 
             if (decryptedAbout && aboutEl) {
               aboutEl.textContent = decryptedAbout;
@@ -1836,12 +1759,14 @@
               if (projectsContainer) projectsContainer.innerHTML = '';
 
               if (projects.length > 0) {
-                projectsEl.innerHTML = projects.map(p => `
+                projectsEl.innerHTML = projects.map(p => {
+                  const safeLink = safePortalUrl(p.link);
+                  return `
                   <div style="margin-bottom: 12px; background: var(--dark-stone-light); padding: 12px; border-radius: 8px; border: 1px solid var(--rock-border);">
-                    <div style="color: var(--gold-primary); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">${p.name || 'Untitled Project'}</div>
-                    ${p.link ? `<a href="${p.link}" target="_blank" style="color: var(--blue-accent); text-decoration: underline; font-size: 13px; word-break: break-all;"><i class="fa-solid fa-link" style="font-size: 11px; margin-right: 6px;"></i>${p.link}</a>` : ''}
+                    <div style="color: var(--gold-primary); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">${escPortalHtml(p.name || 'Untitled Project')}</div>
+                    ${safeLink ? `<a href="${escPortalHtml(safeLink)}" target="_blank" rel="noopener noreferrer" style="color: var(--blue-accent); text-decoration: underline; font-size: 13px; word-break: break-all;"><i class="fa-solid fa-link" style="font-size: 11px; margin-right: 6px;"></i>${escPortalHtml(safeLink)}</a>` : ''}
                   </div>
-                `).join('');
+                `;}).join('');
                 projects.forEach(p => addProjectField(p.name, p.link));
               } else {
                 projectsEl.innerHTML = 'No projects added yet...';
@@ -1849,18 +1774,12 @@
               }
             }
           } else {
-            // Profile doesn't exist yet, auto-create it in Supabase using Firebase user info
-            const { error: insertError } = await supabaseClient
-              .from('profiles')
-              .insert({
-                id: user.uid,
-                email: user.email,
-                full_name: userFullName,
-                username: userUsername,
-                created_at: new Date().toISOString()
-              });
-            if (insertError) console.error("Auto-create profile error:", insertError);
             if (fullnameEl) fullnameEl.textContent = userFullName;
+            if (pinEl) pinEl.textContent = 'Not provided';
+            const projectsContainer = document.getElementById('edit-projects-container');
+            if (projectsContainer && projectsContainer.querySelectorAll('.project-edit-item').length === 0) {
+              addProjectField();
+            }
           }
         } catch (err) {
           console.error("Error loading Supabase profile info:", err);
@@ -1870,8 +1789,9 @@
           if (projectsEl) projectsEl.innerHTML = 'No projects added yet...';
         }
 
-        // Sync team section once user session is loaded
+        // Sync team section and await parallel registration/certificate hydration
         syncTeamSection();
+        await Promise.all([regSyncPromise, certSyncPromise]);
       } else {
         window.location.href = 'index.html';
       }
@@ -1885,11 +1805,81 @@
       if (viewMode.style.display === 'none') {
         viewMode.style.display = '';
         editMode.style.display = 'none';
-        editBtn.style.display = 'inline-block';
+        editBtn.style.display = 'inline-flex';
       } else {
         viewMode.style.display = 'none';
         editMode.style.display = '';
         editBtn.style.display = 'none';
+        const projectsContainer = document.getElementById('edit-projects-container');
+        if (projectsContainer && projectsContainer.querySelectorAll('.project-edit-item').length === 0) {
+          addProjectField();
+        }
+      }
+    }
+
+    function toggleInlinePinEdit(show) {
+      const editor = document.getElementById('inline-pin-editor');
+      const editBtn = document.getElementById('inline-pin-edit-btn');
+      const input = document.getElementById('inline-pin-input');
+      const currentText = (document.getElementById('profile-pin')?.textContent || '').trim();
+      if (!editor) return;
+
+      if (show) {
+        editor.style.display = 'flex';
+        if (editBtn) editBtn.style.display = 'none';
+        if (input) {
+          input.value = currentText && currentText !== 'Not provided' && currentText !== '—' ? currentText : '';
+          input.focus();
+        }
+      } else {
+        editor.style.display = 'none';
+        if (editBtn) editBtn.style.display = 'inline-flex';
+      }
+    }
+
+    async function saveInlinePin() {
+      const user = window.currentUser;
+      if (!user) return;
+
+      const input = document.getElementById('inline-pin-input');
+      const btn = document.getElementById('inline-pin-save-btn');
+      const newPin = window.normalizeCollegePin ? window.normalizeCollegePin(input?.value) : (input?.value || '').trim().toUpperCase();
+      if (input) input.value = newPin;
+
+      if (!newPin) {
+        showToast('Please enter your PIN Number.', 'error');
+        return;
+      }
+
+      const originalHtml = btn.innerHTML;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+      btn.disabled = true;
+
+      try {
+        const encPin = encryptData(newPin, user.uid);
+        const { error } = await supabaseClient
+          .from('profiles')
+          .update({ pin: encPin })
+          .eq('id', user.uid);
+
+        if (error) throw error;
+
+        if (currentUserDoc) currentUserDoc.pin = encPin;
+        const pinEl = document.getElementById('profile-pin');
+        if (pinEl) pinEl.textContent = newPin;
+        const editPinEl = document.getElementById('edit-pin');
+        if (editPinEl) editPinEl.value = newPin;
+        const regPinEl = document.getElementById('r-pin');
+        if (regPinEl) regPinEl.value = newPin;
+
+        showToast('PIN Number updated successfully!', 'success');
+        toggleInlinePinEdit(false);
+      } catch (err) {
+        console.error('Error updating PIN:', err);
+        showToast('Failed to update PIN Number. Please try again.', 'error');
+      } finally {
+        btn.innerHTML = originalHtml;
+        btn.disabled = false;
       }
     }
 
@@ -1898,15 +1888,18 @@
       if (!container) return;
       const div = document.createElement('div');
       div.className = 'project-edit-item';
-      div.style.cssText = 'display: flex; flex-direction: column; gap: 8px; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05); position: relative;';
+      div.style.cssText = 'display: flex; flex-direction: column; gap: 8px; background: var(--dark-stone-mid); padding: 12px; border-radius: 8px; border: 1px solid var(--rock-border); position: relative; flex-shrink: 0;';
       div.innerHTML = `
-        <button type="button" onclick="this.parentElement.remove()" style="position: absolute; top: 12px; right: 12px; background: none; border: none; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
-        <div style="padding-right: 24px;">
-          <input type="text" class="field-input proj-name" placeholder="Project Name (e.g. My Portfolio)" value="${name}" style="background: rgba(255,255,255,0.05); margin-bottom: 8px; padding: 10px 14px;">
-          <input type="text" class="field-input proj-link" placeholder="Link (e.g. https://github.com/...)" value="${link}" style="background: rgba(255,255,255,0.05); padding: 10px 14px;">
+        <button type="button" title="Remove project" onclick="this.parentElement.remove()" style="position: absolute; top: 8px; right: 8px; min-width: 32px; min-height: 32px; background: none; border: none; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+        <div style="padding-right: 32px; display: flex; flex-direction: column; gap: 8px;">
+          <input type="text" class="field-input proj-name" aria-label="Project Name" placeholder="Project Name (e.g. My Portfolio)" style="width: 100%; box-sizing: border-box; padding: 10px 14px;">
+          <input type="url" class="field-input proj-link" aria-label="Project Link" placeholder="Link (e.g. https://github.com/...)" style="width: 100%; box-sizing: border-box; padding: 10px 14px;">
         </div>
       `;
+      div.querySelector('.proj-name').value = name || '';
+      div.querySelector('.proj-link').value = link || '';
       container.appendChild(div);
+      container.scrollTop = container.scrollHeight;
     }
 
     async function saveProfile() {
@@ -1914,7 +1907,8 @@
       if (!user) return;
 
       const newFullName = document.getElementById('edit-fullname').value.trim();
-      const newPin = document.getElementById('edit-pin').value.trim();
+      const newPin = window.normalizeCollegePin ? window.normalizeCollegePin(document.getElementById('edit-pin').value) : document.getElementById('edit-pin').value.trim().toUpperCase();
+      document.getElementById('edit-pin').value = newPin;
       const newAbout = document.getElementById('edit-about').value.trim();
 
       const projectItems = document.querySelectorAll('.project-edit-item');
@@ -1957,16 +1951,23 @@
         // Update UI View Mode
         document.getElementById('profile-fullname').textContent = newFullName || 'Not provided';
         document.getElementById('profile-pin').textContent = newPin || 'Not provided';
+        const inlinePinInput = document.getElementById('inline-pin-input');
+        if (inlinePinInput) inlinePinInput.value = newPin;
+        const regPinEl = document.getElementById('r-pin');
+        if (regPinEl && newPin) regPinEl.value = newPin;
+        if (currentUserDoc) currentUserDoc.pin = encPin || null;
         document.getElementById('profile-about').textContent = newAbout || 'Write a short bio about yourself...';
 
         const projectsEl = document.getElementById('profile-projects');
         if (newProjects.length > 0 && projectsEl) {
-          projectsEl.innerHTML = newProjects.map(p => `
+          projectsEl.innerHTML = newProjects.map(p => {
+            const safeLink = safePortalUrl(p.link);
+            return `
             <div style="margin-bottom: 12px; background: var(--dark-stone-light); padding: 12px; border-radius: 8px; border: 1px solid var(--rock-border);">
-              <div style="color: var(--gold-primary); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">${p.name || 'Untitled Project'}</div>
-              ${p.link ? `<a href="${p.link}" target="_blank" style="color: var(--blue-accent); text-decoration: underline; font-size: 13px; word-break: break-all;"><i class="fa-solid fa-link" style="font-size: 11px; margin-right: 6px;"></i>${p.link}</a>` : ''}
+              <div style="color: var(--gold-primary); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">${escPortalHtml(p.name || 'Untitled Project')}</div>
+              ${safeLink ? `<a href="${escPortalHtml(safeLink)}" target="_blank" rel="noopener noreferrer" style="color: var(--blue-accent); text-decoration: underline; font-size: 13px; word-break: break-all;"><i class="fa-solid fa-link" style="font-size: 11px; margin-right: 6px;"></i>${escPortalHtml(safeLink)}</a>` : ''}
             </div>
-          `).join('');
+          `;}).join('');
         } else if (projectsEl) {
           projectsEl.innerHTML = 'No projects added yet...';
         }
@@ -1981,7 +1982,246 @@
         btn.disabled = false;
       }
     }
+    function openOnboardingModal(user, existingProfile, prefill) {
+      const overlay = document.getElementById('onboardingModal');
+      if (!overlay) {
+        document.addEventListener('DOMContentLoaded', () => openOnboardingModal(user, existingProfile, prefill), { once: true });
+        return;
+      }
+      window._onboardingContext = { user, existingProfile };
+
+      const uEl = document.getElementById('onboard-username');
+      const nEl = document.getElementById('onboard-fullname');
+      const pEl = document.getElementById('onboard-pin');
+      const yEl = document.getElementById('onboard-year');
+      const bEl = document.getElementById('onboard-branch');
+      const errEl = document.getElementById('onboard-error');
+
+      if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+      if (uEl) uEl.value = prefill.username || '';
+      if (nEl) nEl.value = prefill.fullName || '';
+      if (pEl) pEl.value = window.normalizeCollegePin ? window.normalizeCollegePin(prefill.pin) : String(prefill.pin || '').trim().toUpperCase();
+      if (yEl) yEl.value = (prefill.year === 'first' || prefill.year === 'second') ? prefill.year : 'second';
+      if (bEl) {
+        bEl.value = (window.isValidBranchCode ? window.isValidBranchCode(prefill.branch) : false) ? prefill.branch : '';
+      }
+      if (window.updatePinFieldHint) window.updatePinFieldHint('onboard-year', 'onboard-branch', 'onboard-pin', 'onboard-pin-hint');
+      if (window.attachPinAutoUppercase) window.attachPinAutoUppercase();
+
+      overlay.classList.add('active');
+    }
+
+    async function submitOnboardingForm(e) {
+      e.preventDefault();
+      const ctx = window._onboardingContext || {};
+      const user = ctx.user || window.currentUser;
+      const existingProfile = ctx.existingProfile || null;
+      if (!user) return;
+
+      const errEl = document.getElementById('onboard-error');
+      const btn = document.getElementById('onboard-submit-btn');
+      const showOnboardErr = (msg) => {
+        if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+      };
+      if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+
+      const typedUsername = (document.getElementById('onboard-username')?.value || '').trim().toLowerCase();
+      const rawUsername = typedUsername;
+      const fullName = (document.getElementById('onboard-fullname')?.value || '').trim();
+      const pinVal = window.normalizeCollegePin
+        ? window.normalizeCollegePin(document.getElementById('onboard-pin')?.value)
+        : (document.getElementById('onboard-pin')?.value || '').trim().toUpperCase();
+      const yearVal = (document.getElementById('onboard-year')?.value || '').trim();
+      const branchVal = (document.getElementById('onboard-branch')?.value || '').trim();
+
+      if (!rawUsername || !/^[a-z0-9_]{3,24}$/.test(rawUsername)) {
+        showOnboardErr('Username must be 3–24 characters using only lowercase letters, numbers, and underscores (_).');
+        return;
+      }
+      if (!fullName || fullName.length < 2) {
+        showOnboardErr('Please enter your Full Name (at least 2 characters).');
+        return;
+      }
+      if (!pinVal) {
+        showOnboardErr('Please enter your College PIN Number.');
+        return;
+      }
+      if (!yearVal) {
+        showOnboardErr('Please select your Year of Study.');
+        return;
+      }
+      if (!(window.isValidBranchCode ? window.isValidBranchCode(branchVal) : ['CPS', 'CS', 'AI', 'CCB'].includes(branchVal))) {
+        showOnboardErr('Please select your Branch (CPS, CS, AI, or CCB).');
+        return;
+      }
+
+      const originalBtnHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving Profile...';
+      }
+
+      try {
+        const { data: existingUser, error: checkErr } = await supabaseClient
+          .from('profiles')
+          .select('id')
+          .eq('username', rawUsername)
+          .maybeSingle();
+        if (checkErr) throw checkErr;
+
+        if (existingUser && existingUser.id !== user.uid) {
+          showOnboardErr('That username is already taken. Please choose another.');
+          if (btn) { btn.disabled = false; btn.innerHTML = originalBtnHtml; }
+          return;
+        }
+
+        const encryptedPin = encryptData(pinVal, user.uid);
+        const nowIso = new Date().toISOString();
+        const { error: saveError } = await supabaseClient
+          .from('profiles')
+          .upsert({
+            id: user.uid,
+            email: (existingProfile && existingProfile.email) || user.email || '',
+            username: rawUsername,
+            full_name: fullName,
+            pin: encryptedPin,
+            year: yearVal,
+            branch: branchVal,
+            created_at: (existingProfile && existingProfile.created_at) || nowIso,
+            updated_at: nowIso
+          }, { onConflict: 'id' });
+
+        if (saveError) throw saveError;
+
+        try {
+          if (user.displayName !== fullName) {
+            await user.updateProfile({ displayName: fullName });
+          }
+        } catch (authErr) {
+          console.warn('Could not sync Firebase displayName:', authErr);
+        }
+
+        document.getElementById('onboardingModal')?.classList.remove('active');
+        window.location.reload();
+      } catch (err) {
+        console.error('Onboarding save error:', err);
+        const rawMsg = String(err?.message || '');
+        const friendlyMsg = (err?.code === '23505' || rawMsg.includes('profiles_username_key'))
+          ? 'That username is already taken. Please choose another.'
+          : (rawMsg || 'Could not save your profile. Please try again.');
+        showOnboardErr(friendlyMsg);
+        if (btn) { btn.disabled = false; btn.innerHTML = originalBtnHtml; }
+      }
+    }
+
+    async function onboardingSignOut() {
+      try {
+        await auth.signOut();
+      } catch (e) {}
+      window.location.href = 'index.html';
+    }
   </script>
+
+  <!-- ── First-Time Student Onboarding Modal ── -->
+  <div class="payment-modal-overlay onboarding-modal-overlay" id="onboardingModal" style="z-index: 10050;">
+    <div class="glass-card onboarding-modal-card">
+      <div style="text-align: center; margin-bottom: 18px;">
+        <div style="width: 52px; height: 52px; border-radius: 14px; background: rgba(197,155,39,0.14); border: 1px solid rgba(197,155,39,0.35); display: inline-flex; align-items: center; justify-content: center; color: var(--magma-primary); font-size: 22px; margin-bottom: 10px;">
+          <i class="fa-solid fa-user-shield"></i>
+        </div>
+        <h2 style="font-family: var(--font-display); font-size: 20px; font-weight: 800; color: var(--text-light); margin-bottom: 6px;">Complete Your Profile</h2>
+        <p style="font-size: 13px; color: var(--text-muted); line-height: 1.5;">Set up your CodeMiners details once so event registration is instant.</p>
+      </div>
+
+      <form id="onboarding-form" onsubmit="submitOnboardingForm(event)" style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+          <label class="input-label">USERNAME</label>
+          <div class="input-wrap">
+            <i class="fa-solid fa-at input-ico"></i>
+            <input type="text" class="field-input" id="onboard-username" placeholder="letters, numbers, underscores" autocapitalize="none" autocomplete="username" required>
+          </div>
+        </div>
+
+        <div>
+          <label class="input-label">FULL NAME <span style="font-weight: 500; font-size: 10px; color: var(--text-muted);">(Cannot be changed later)</span></label>
+          <div class="input-wrap">
+            <i class="fa-solid fa-user input-ico"></i>
+            <input type="text" class="field-input" id="onboard-fullname" placeholder="Enter your full name" autocomplete="name" required>
+          </div>
+        </div>
+
+        <div class="onboard-two-col">
+          <div>
+            <label class="input-label">PIN NUMBER</label>
+            <div class="input-wrap">
+              <i class="fa-solid fa-id-card input-ico"></i>
+              <input type="text" class="field-input" id="onboard-pin" placeholder="e.g. 25054-CPS-001" required>
+            </div>
+          </div>
+          <div>
+            <label class="input-label">YEAR OF STUDY</label>
+            <div class="input-wrap">
+              <i class="fa-solid fa-graduation-cap input-ico"></i>
+              <select class="field-input select-field" id="onboard-year" onchange="window.updatePinFieldHint && window.updatePinFieldHint('onboard-year', 'onboard-branch', 'onboard-pin', 'onboard-pin-hint')" required>
+                <option value="first" style="background: var(--dark-stone);">First Year</option>
+                <option value="second" style="background: var(--dark-stone);" selected>Second Year</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div id="onboard-pin-hint" style="font-size: 11px; color: var(--text-muted); margin-top: -6px;">Format: 25054-CODE-001 (2nd Yr) · 26054-CODE-001 (1st Yr)</div>
+
+        <div>
+          <label class="input-label">BRANCH</label>
+          <div class="input-wrap">
+            <i class="fa-solid fa-code-branch input-ico"></i>
+            <select class="field-input select-field" id="onboard-branch" onchange="window.updatePinFieldHint && window.updatePinFieldHint('onboard-year', 'onboard-branch', 'onboard-pin', 'onboard-pin-hint')" required>
+              <option value="" style="background: var(--dark-stone);" disabled selected>Select your branch</option>
+              <option value="CPS" style="background: var(--dark-stone);">Cyber Physical Systems and Security (CPS)</option>
+              <option value="CS" style="background: var(--dark-stone);">Computer Science (CS)</option>
+              <option value="AI" style="background: var(--dark-stone);">Artificial Intelligence (AI)</option>
+              <option value="CCB" style="background: var(--dark-stone);">Cloud Computing and Big Data (CCB)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="onboard-error" class="onboard-error-box" style="display: none;"></div>
+
+        <button type="submit" id="onboard-submit-btn" class="btn-gold" style="width: 100%; justify-content: center; min-height: 46px; padding: 13px; margin-top: 4px;">
+          <i class="fa-solid fa-check"></i> SAVE &amp; CONTINUE
+        </button>
+
+        <button type="button" onclick="onboardingSignOut()" style="background: none; border: none; color: var(--text-muted); font-size: 13px; min-height: 44px; cursor: pointer; margin-top: 2px;">
+          Sign out and use another account
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ── Certificate Preview Modal ── -->
+  <div class="payment-modal-overlay" id="certificatePreviewModal" style="z-index: 10060;" onclick="if (event.target === this) closeCertificatePreview();">
+    <div class="glass-card certificate-modal-card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+          <i class="fa-solid fa-certificate" style="color: var(--gold-primary); font-size: 20px;"></i>
+          <div style="text-align:left; min-width:0;">
+            <div id="cert-modal-title" style="font-family:var(--font-display); font-size:16px; font-weight:800; color:var(--text-light); word-break:break-word;">Participation Certificate</div>
+            <div id="cert-modal-code" style="font-size:12px; color:var(--text-muted); font-family:monospace;">—</div>
+          </div>
+        </div>
+        <button type="button" class="btn-ghost" onclick="closeCertificatePreview()" aria-label="Close certificate preview" style="padding:8px 12px; min-height:36px;">
+          <i class="fa-solid fa-xmark"></i> Close
+        </button>
+      </div>
+      <div class="cert-preview-frame">
+        <img id="cert-preview-img" alt="Certificate Preview" style="width:100%; height:auto; display:block; border-radius:8px; box-shadow:0 8px 28px rgba(0,0,0,0.18);">
+      </div>
+      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap;">
+        <button type="button" class="btn-ghost" onclick="closeCertificatePreview()" style="min-height:42px;">Close</button>
+        <button type="button" id="cert-preview-download-btn" class="btn-gold" style="min-height:42px;"><i class="fa-solid fa-file-arrow-down"></i> Download PDF</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ── GPay & UPI Payment Portal Modal ── -->
   <div class="payment-modal-overlay" id="paymentModal">

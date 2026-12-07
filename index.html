@@ -13,9 +13,12 @@
   <meta name="description" content="Sign in to CodeMiners Hackathon — Build, collaborate, and innovate with your team." />
   <meta name="theme-color" content="#343A40" />
 
-  <!-- Google Fonts — Outfit -->
+  <!-- Google Fonts & Preconnects -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://eojgaytffidifjzvblkx.supabase.co" crossorigin />
+  <link rel="preconnect" href="https://accounts.google.com" />
+  <link rel="prefetch" href="portal.html" />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
 
   <!-- GSAP -->
@@ -24,14 +27,13 @@
   <!-- Firebase SDK (compat for CDN usage) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   <script src="firebase-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261203d" />
 
   <!-- dotLottie Player Component -->
-  <script type="module" src="https://unpkg.com/@dotlottie/player-component@latest/dist/dotlottie-player.mjs"></script>
+  <script type="module" defer src="https://unpkg.com/@dotlottie/player-component@latest/dist/dotlottie-player.mjs"></script>
 </head>
 <body>
 
@@ -94,6 +96,7 @@
 
     <!-- Glassy Bubble Header -->
     <div class="glass-container" id="hero">
+        <img src="logo.png" alt="Code Miners Logo" class="hero-brand-logo" width="38" height="38" />
         <h1 id="heroTitle">Code <span style="color: var(--gold-primary); font-weight: 400;">Miners</span></h1>
     </div>
 
@@ -206,6 +209,6 @@
 
   </main>
 
-  <script src="app.min.js?v=3"></script>
+  <script src="app.min.js?v=4"></script>
 </body>
 </html>

@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>
+    if (window.location.hostname === 'codeminer.web.app') {
+      window.location.replace(window.location.href.replace('codeminer.web.app', 'codeminer.firebaseapp.com'));
+    }
+  </script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Code Miners — Organizer Door Check-In</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://eojgaytffidifjzvblkx.supabase.co" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="portal-style.css?v=25">
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" crossorigin="anonymous"></script>
+
+  <style>
+    html, body {
+      overflow-x: clip;
+    }
+
+    #toast-container {
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+    }
+
+    .toast.fade-out {
+      opacity: 0 !important;
+      transform: translateY(8px) !important;
+    }
+
+    .checkin-page {
+      min-height: 100vh;
+      padding: 20px 16px 48px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .checkin-shell {
+      max-width: 1220px;
+      width: 100%;
+      min-width: 0;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    #checkin-main-app {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .checkin-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 18px;
+      border-radius: var(--radius-lg);
+      background: var(--dark-stone);
+      border: 1px solid var(--rock-border);
+    }
+
+    .checkin-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .checkin-brand img {
+      width: 38px;
+      height: 38px;
+      object-fit: contain;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+
+    .checkin-title {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text-light);
+      letter-spacing: 0.6px;
+    }
+
+    .checkin-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      word-break: break-word;
+    }
+
+    .checkin-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .stat-tile {
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+      background: var(--dark-stone);
+      border: 1px solid var(--rock-border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .stat-tile-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .stat-tile-val {
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--text-light);
+      line-height: 1.1;
+    }
+
+    .stat-tile-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .checkin-workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .scanner-panel,
+    .roster-panel {
+      background: var(--dark-stone);
+      border: 1px solid var(--rock-border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .panel-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text-light);
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+    }
+
+    #qr-reader {
+      width: 100%;
+      max-width: 100%;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: #12151b;
+      border: 1px solid var(--rock-border);
+      min-height: 240px;
+    }
+
+    #qr-reader video,
+    #qr-reader canvas,
+    #qr-reader > div {
+      max-width: 100% !important;
+      width: 100% !important;
+      height: auto !important;
+    }
+
+    .scan-banner {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--rock-border);
+      background: var(--dark-stone-light);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .scan-banner.verdict-green {
+      background: rgba(39, 174, 96, 0.14);
+      border-color: #27ae60;
+      color: #187943;
+    }
+
+    .scan-banner.verdict-yellow {
+      background: rgba(243, 156, 18, 0.16);
+      border-color: #f39c12;
+      color: #9c6200;
+    }
+
+    .scan-banner.verdict-red {
+      background: rgba(231, 76, 60, 0.15);
+      border-color: #e74c3c;
+      color: #b7271c;
+    }
+
+    body.theme-inverted .scan-banner.verdict-green { color: #6ee7a0; }
+    body.theme-inverted .scan-banner.verdict-yellow { color: #ffd176; }
+    body.theme-inverted .scan-banner.verdict-red { color: #ff8e83; }
+
+    .verdict-head {
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .verdict-latency {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      white-space: nowrap;
+    }
+
+    .verdict-detail {
+      font-size: 13.5px;
+      color: var(--text-light);
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    .scan-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .scan-controls button {
+      flex: 1 1 130px;
+      justify-content: center;
+      min-height: 42px;
+      font-size: 12.5px;
+    }
+
+    .manual-scan-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .manual-scan-row input {
+      flex: 1 1 180px;
+      padding: 10px 12px;
+      min-height: 42px;
+    }
+
+    .filter-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .filter-chip {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--rock-border-hover);
+      background: transparent;
+      color: var(--text-light);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filter-chip.active {
+      background: var(--gold-primary);
+      border-color: var(--gold-primary);
+      color: #111418;
+    }
+
+    .roster-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 580px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .roster-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--dark-stone-light);
+      border: 1px solid var(--rock-border);
+      flex-wrap: wrap;
+    }
+
+    .roster-info {
+      min-width: 0;
+      flex: 1 1 220px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .roster-name {
+      font-weight: 700;
+      font-size: 14.5px;
+      color: var(--text-light);
+      word-break: break-word;
+    }
+
+    .roster-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      word-break: break-word;
+    }
+
+    .roster-action {
+      flex-shrink: 0;
+    }
+
+    .gate-card {
+      max-width: 480px;
+      margin: 60px auto;
+      padding: 32px 24px;
+      text-align: center;
+      border-radius: var(--radius-lg);
+      background: var(--dark-stone);
+      border: 1px solid var(--rock-border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    @media (max-width: 960px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .checkin-workspace {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .checkin-page {
+        padding: 12px 10px 36px;
+      }
+      .stat-tile-val {
+        font-size: 22px;
+      }
+      .scanner-panel,
+      .roster-panel {
+        padding: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="checkin-page">
+    <div class="checkin-shell">
+
+      <!-- Top Header -->
+      <div class="checkin-topbar">
+        <div class="checkin-brand">
+          <img src="logo.png" alt="CodeMiners Logo">
+          <div>
+            <div class="checkin-title">CODEMINERS DOOR CHECK-IN</div>
+            <div class="checkin-sub" id="organizer-identity-label">Verifying organizer access...</div>
+          </div>
+        </div>
+        <div class="checkin-top-actions">
+          <button type="button" class="btn-ghost" id="theme-toggle-btn" onclick="toggleCheckinTheme()" title="Switch Light / Dark Theme" style="padding:8px 12px;min-height:38px;">
+            <i class="fa-solid fa-moon"></i>
+          </button>
+          <a href="portal.html" class="btn-ghost" style="padding:8px 12px;min-height:38px;border:1px solid var(--rock-border-hover);">
+            <i class="fa-solid fa-arrow-left"></i> Portal
+          </a>
+        </div>
+      </div>
+
+      <!-- Loading / Login / Denied Gate -->
+      <div id="checkin-gate-wrap">
+        <div class="gate-card" id="checkin-gate-card">
+          <i class="fa-solid fa-spinner fa-spin" style="font-size:28px;color:var(--gold-primary);"></i>
+          <div style="font-weight:700;color:var(--text-light);">Checking organizer credentials...</div>
+        </div>
+      </div>
+
+      <!-- Main Organizer Scanner Workspace (hidden unless allowlisted) -->
+      <div id="checkin-main-app" style="display:none; flex-direction:column; gap:18px;">
+
+        <!-- Controls Bar -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <select id="event-selector" class="field-input select-field" onchange="handleEventChange()" style="min-width:min(240px, 100%);max-width:100%;padding:10px 36px 10px 14px;">
+              <option value="f6666666-6666-6666-6666-666666666666">Cyber Security Basics</option>
+            </select>
+            <span class="badge badge-green" id="live-sync-pill" style="font-size:11px;padding:4px 10px;">
+              <i class="fa-solid fa-rotate"></i> Two-Phone Live Sync Active
+            </span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-ghost" onclick="refreshRosterAndCounts(true)" style="border:1px solid var(--rock-border-hover);min-height:40px;padding:8px 14px;">
+              <i class="fa-solid fa-arrows-rotate"></i> Sync Now
+            </button>
+            <button type="button" class="btn-gold" onclick="exportOfflineRosterCSV()" style="min-height:40px;padding:8px 14px;">
+              <i class="fa-solid fa-file-csv"></i> Export Offline CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 Stat Cards -->
+        <div class="stats-grid">
+          <div class="stat-tile">
+            <div class="stat-tile-label"><i class="fa-solid fa-person-walking-arrow-right"></i> Entered Hall</div>
+            <div class="stat-tile-val" id="stat-entered">0 / 210</div>
+            <div class="stat-tile-sub" id="stat-entered-sub">Unique passes scanned</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label"><i class="fa-solid fa-chair"></i> Empty Seats (Walk-In Cap)</div>
+            <div class="stat-tile-val" id="stat-empty">210</div>
+            <div class="stat-tile-sub">Physical seats still open out of 210</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label"><i class="fa-solid fa-ticket"></i> Online Registered</div>
+            <div class="stat-tile-val" id="stat-registered">0 / 210</div>
+            <div class="stat-tile-sub" id="stat-reg-left">210 registration slots left</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label"><i class="fa-solid fa-hourglass-half"></i> Registered Pending</div>
+            <div class="stat-tile-val" id="stat-pending">0</div>
+            <div class="stat-tile-sub">Registered online, not yet scanned</div>
+          </div>
+        </div>
+
+        <!-- Scanner + Roster Workspace -->
+        <div class="checkin-workspace">
+          <!-- Left: Camera QR Scanner -->
+          <div class="scanner-panel">
+            <div class="panel-heading">
+              <span><i class="fa-solid fa-camera"></i> QR Pass Scanner</span>
+              <span id="camera-status-pill" class="badge badge-locked" style="font-size:10px;padding:3px 9px;">CAMERA IDLE</span>
+            </div>
+
+            <div class="scan-banner" id="scan-verdict-banner">
+              <div class="verdict-head" id="verdict-title"><i class="fa-solid fa-qrcode"></i> Ready to Scan Entry Pass</div>
+              <div class="verdict-detail" id="verdict-detail">Start your rear phone camera or enter a Receipt ID / PIN below. Both organizers sync automatically.</div>
+            </div>
+
+            <div id="qr-reader"></div>
+
+            <div class="scan-controls">
+              <button type="button" class="btn-gold" id="btn-start-cam" onclick="startQrCamera()">
+                <i class="fa-solid fa-video"></i> Start Camera
+              </button>
+              <button type="button" class="btn-ghost" id="btn-stop-cam" onclick="stopQrCamera()" style="display:none;border:1px solid var(--rock-border-hover);">
+                <i class="fa-solid fa-stop"></i> Stop Camera
+              </button>
+              <button type="button" class="btn-ghost" id="btn-switch-cam" onclick="switchQrCamera()" style="display:none;border:1px solid var(--rock-border-hover);">
+                <i class="fa-solid fa-camera-rotate"></i> Flip Lens
+              </button>
+            </div>
+
+            <form onsubmit="handleManualCodeSubmit(event)" class="manual-scan-row">
+              <input type="text" id="manual-pass-input" class="field-input" placeholder="Paste CMREG:... or REG-XXXXXXXX" style="padding-left:12px;">
+              <button type="submit" class="btn-gold" style="min-height:42px;padding:10px 16px;">Verify Pass</button>
+            </form>
+          </div>
+
+          <!-- Right: PIN / Name Search & Tap Check-In -->
+          <div class="roster-panel">
+            <div class="panel-heading">
+              <span><i class="fa-solid fa-magnifying-glass"></i> PIN &amp; Name Search Backup</span>
+              <span id="roster-count-badge" class="badge badge-gold" style="font-size:10px;padding:3px 9px;">0 Showing</span>
+            </div>
+
+            <div class="input-wrap">
+              <i class="fa-solid fa-search input-ico"></i>
+              <input type="text" id="roster-search-input" class="field-input" placeholder="Search by PIN (e.g. 040), Name, Email, or REG-..." oninput="renderRosterList()">
+            </div>
+
+            <div class="filter-row">
+              <button type="button" class="filter-chip active" data-filter="all" onclick="setRosterFilter('all', this)">All</button>
+              <button type="button" class="filter-chip" data-filter="waiting" onclick="setRosterFilter('waiting', this)">Waiting Outside</button>
+              <button type="button" class="filter-chip" data-filter="entered" onclick="setRosterFilter('entered', this)">Entered</button>
+            </div>
+
+            <div id="roster-list-container" class="roster-list">
+              <div style="color:var(--text-muted);font-size:13px;text-align:center;padding:24px;">Loading roster...</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script>
+    'use strict';
+
+    // Theme init & toggle
+    (function initCheckinTheme() {
+      const isInv = localStorage.getItem('portal-theme-inverted') === 'true';
+      if (isInv) document.body.classList.add('theme-inverted');
+      document.addEventListener('DOMContentLoaded', () => {
+        const btn = document.getElementById('theme-toggle-btn');
+        if (btn) btn.innerHTML = isInv ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
+      });
+    })();
+
+    function toggleCheckinTheme() {
+      document.body.classList.toggle('theme-inverted');
+      const isInv = document.body.classList.contains('theme-inverted');
+      localStorage.setItem('portal-theme-inverted', isInv ? 'true' : 'false');
+      const btn = document.getElementById('theme-toggle-btn');
+      if (btn) btn.innerHTML = isInv ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
+    }
+
+    // Strict Organizer Allowlist (shared Firebase auth + working Supabase ONLY)
+    const ORGANIZER_ALLOWLIST = new Set(['ishanvn09@gmail.com', 'bavikadic@gmail.com']);
+    const SUPABASE_URL = 'https://eojgaytffidifjzvblkx.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_1BKmKltHPRECKUw5F5FZuA_nIqJ-cA7';
+    const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBPXWdCMkXUtubyOx5OGR6iPxcmqJDqex8",
+      authDomain: "codeminer.firebaseapp.com",
+      projectId: "codeminer",
+      storageBucket: "codeminer.firebasestorage.app",
+      messagingSenderId: "904581344425",
+      appId: "1:904581344425:web:37ae619d7d8403957f8db8",
+      measurementId: "G-1P9T3KN8VJ"
+    };
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+
+    const CRYPTO_SALT = 'CM_SecretSalt_2026_Key';
+    let currentOrganizerUser = null;
+    let currentEventId = 'f6666666-6666-6666-6666-666666666666';
+    let currentSeatMax = 210;
+    let registrationsList = [];
+    let registrationsById = {};
+    let registrationsByShortId = {};
+    let checkinsByRegId = {};
+    let localDeviceCheckinKeys = new Set();
+    let lastSyncedRegisteredCount = null;
+    let lastSyncedEventId = null;
+    let lastKnownRegisteredCount = null;
+    let isSyncInFlight = false;
+    const recentLocalInserts = {};
+    const inFlightScanKeys = new Set();
+    let sharedAudioCtx = null;
+    let currentFilter = 'all';
+    let refreshTimerId = null;
+
+    function escHtml(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-xmark' : type === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-check'}"></i> <span>${escHtml(msg)}</span>`;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.add('visible'));
+      setTimeout(() => { el.classList.add('fade-out'); setTimeout(() => el.remove(), 300); }, 3200);
+    }
+
+    function decryptPinValue(reg) {
+      const raw = String(reg?.id_value || '').trim();
+      const uid = String(reg?.user_id || '').trim();
+      if (!raw) return '—';
+      if (uid && window.CryptoJS) {
+        const key = CryptoJS.SHA256(uid + CRYPTO_SALT).toString();
+        try {
+          if (raw.startsWith('{')) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.cipher) {
+              const dec = CryptoJS.AES.decrypt(parsed.cipher, key).toString(CryptoJS.enc.Utf8);
+              if (dec && !dec.startsWith('U2FsdGVkX1')) return dec;
+            }
+          } else if (raw.startsWith('U2FsdGVkX1')) {
+            const dec = CryptoJS.AES.decrypt(raw, key).toString(CryptoJS.enc.Utf8);
+            if (dec && !dec.startsWith('U2FsdGVkX1')) return dec;
+          }
+        } catch (e) {}
+      }
+      return raw;
+    }
+
+    function shortReceiptCode(regId) {
+      return 'REG-' + String(regId || '').replace(/-/g, '').slice(0, 8).toUpperCase();
+    }
+
+    function formatElapsedMs(rawMs) {
+      const clamped = Math.max(0.1, Number(rawMs) || 0);
+      return clamped < 10 ? clamped.toFixed(1) : String(Math.round(clamped));
+    }
+
+    function deviceStorageKey(eventId) {
+      return `cm_device_checkins_${eventId || 'default'}`;
+    }
+
+    function loadLocalDeviceCheckins(eventId) {
+      localDeviceCheckinKeys = new Set();
+      try {
+        const raw = localStorage.getItem(deviceStorageKey(eventId));
+        if (!raw) return;
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          arr.forEach(k => localDeviceCheckinKeys.add(String(k).toLowerCase()));
+        }
+      } catch (e) {}
+    }
+
+    function saveLocalDeviceCheckins(eventId) {
+      try {
+        localStorage.setItem(deviceStorageKey(eventId), JSON.stringify(Array.from(localDeviceCheckinKeys)));
+      } catch (e) {}
+    }
+
+    function markLocalDeviceCheckin(regKey) {
+      const k = String(regKey || '').toLowerCase();
+      if (!k) return;
+      localDeviceCheckinKeys.add(k);
+      saveLocalDeviceCheckins(currentEventId);
+    }
+
+    function pruneLocalDeviceCheckins(activeCheckinsMap) {
+      const myEmail = String(currentOrganizerUser?.email || '').trim().toLowerCase();
+      let changed = false;
+      for (const k of Array.from(localDeviceCheckinKeys)) {
+        const ci = activeCheckinsMap[k];
+        const ciBy = String(ci?.checked_in_by || '').trim().toLowerCase();
+        if (!ci || (myEmail && ciBy && ciBy !== myEmail)) {
+          localDeviceCheckinKeys.delete(k);
+          changed = true;
+        }
+      }
+      if (changed) saveLocalDeviceCheckins(currentEventId);
+    }
+
+    function indexRegistration(r) {
+      if (!r || !r.id) return r;
+      r._decryptedPin = decryptPinValue(r);
+      r._shortId = shortReceiptCode(r.id);
+      const key = String(r.id).toLowerCase();
+      registrationsById[key] = r;
+      registrationsByShortId[r._shortId] = r;
+      return r;
+    }
+
+    function warmAudioContext() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+          sharedAudioCtx = new Ctx();
+        }
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume().catch(() => {});
+        }
+        return sharedAudioCtx;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function playScanTone(kind) {
+      try {
+        if (navigator.vibrate) {
+          navigator.vibrate(kind === 'green' ? [70] : [120, 60, 120]);
+        }
+        const ctx = warmAudioContext();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = kind === 'green' ? 880 : kind === 'yellow' ? 520 : 240;
+        gain.gain.value = 0.08;
+        const now = ctx.currentTime;
+        osc.start(now);
+        osc.stop(now + (kind === 'green' ? 0.14 : 0.26));
+      } catch (e) {}
+    }
+
+    function setVerdictBanner(kind, titleHtml, detailHtml) {
+      const banner = document.getElementById('scan-verdict-banner');
+      const titleEl = document.getElementById('verdict-title');
+      const detailEl = document.getElementById('verdict-detail');
+      if (!banner || !titleEl || !detailEl) return;
+      banner.className = 'scan-banner' + (kind ? ` verdict-${kind}` : '');
+      titleEl.innerHTML = titleHtml;
+      detailEl.innerHTML = detailHtml;
+    }
+
+    function signInWithGoogleForCheckin() {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      auth.signInWithPopup(provider).catch(err => {
+        showToast(err.message || 'Could not complete sign-in.', 'error');
+      });
+    }
+
+    auth.onAuthStateChanged(async function (user) {
+      const gateWrap = document.getElementById('checkin-gate-wrap');
+      const gateCard = document.getElementById('checkin-gate-card');
+      const mainApp = document.getElementById('checkin-main-app');
+      const idLabel = document.getElementById('organizer-identity-label');
+
+      if (!user) {
+        currentOrganizerUser = null;
+        if (refreshTimerId) clearInterval(refreshTimerId);
+        if (mainApp) mainApp.style.display = 'none';
+        if (gateWrap) gateWrap.style.display = 'block';
+        if (idLabel) idLabel.textContent = 'Sign in required';
+        if (gateCard) {
+          gateCard.innerHTML = `
+            <i class="fa-solid fa-user-shield" style="font-size:36px;color:var(--gold-primary);"></i>
+            <h2 style="font-family:var(--font-display);font-size:20px;margin:0;color:var(--text-light);">Organizer Sign-In Required</h2>
+            <p style="font-size:13.5px;color:var(--text-muted);margin:0;line-height:1.5;">Sign in with an authorized organizer Google account to open the two-phone door scanner.</p>
+            <button type="button" class="btn-gold" onclick="signInWithGoogleForCheckin()" style="width:100%;justify-content:center;min-height:44px;">
+              <i class="fa-brands fa-google"></i> Sign in with Google
+            </button>
+            <a href="index.html" class="btn-ghost" style="font-size:13px;">Back to Login Page</a>
+          `;
+        }
+        return;
+      }
+
+      const emailLower = (user.email || '').trim().toLowerCase();
+      if (!ORGANIZER_ALLOWLIST.has(emailLower)) {
+        currentOrganizerUser = null;
+        if (refreshTimerId) clearInterval(refreshTimerId);
+        if (mainApp) mainApp.style.display = 'none';
+        if (gateWrap) gateWrap.style.display = 'block';
+        if (idLabel) idLabel.textContent = `Restricted (${user.email})`;
+        if (gateCard) {
+          gateCard.innerHTML = `
+            <i class="fa-solid fa-ban" style="font-size:36px;color:#e74c3c;"></i>
+            <h2 style="font-family:var(--font-display);font-size:20px;margin:0;color:var(--text-light);">Organizers Only</h2>
+            <p style="font-size:13.5px;color:var(--text-muted);margin:0;line-height:1.5;">Signed in as <strong>${escHtml(user.email || 'Unknown')}</strong>, which is not allowlisted for Door Check-In.</p>
+            <a href="portal.html" class="btn-gold" style="width:100%;justify-content:center;min-height:44px;">Return to Student Portal</a>
+          `;
+        }
+        return;
+      }
+
+      currentOrganizerUser = user;
+      if (gateWrap) gateWrap.style.display = 'none';
+      if (mainApp) mainApp.style.display = 'flex';
+      if (idLabel) idLabel.textContent = `Organizer: ${user.email}`;
+
+      await loadEventsDropdown();
+      loadLocalDeviceCheckins(currentEventId);
+      await refreshRosterAndCounts(false);
+      if (refreshTimerId) clearInterval(refreshTimerId);
+      refreshTimerId = setInterval(() => {
+        if (document.visibilityState === 'visible' && currentOrganizerUser) {
+          refreshRosterAndCounts(false);
+        }
+      }, 4000);
+    });
+
+    async function loadEventsDropdown() {
+      if (!supabaseClient) return;
+      try {
+        const { data } = await supabaseClient.from('events').select('id,title').order('title');
+        const sel = document.getElementById('event-selector');
+        if (sel && Array.isArray(data) && data.length > 0) {
+          sel.innerHTML = data.map(ev => `<option value="${escHtml(ev.id)}">${escHtml(ev.title)}</option>`).join('');
+          const cyber = data.find(e => e.id === 'f6666666-6666-6666-6666-666666666666');
+          if (cyber) sel.value = cyber.id;
+          currentEventId = sel.value;
+        }
+      } catch (e) {}
+    }
+
+    async function handleEventChange() {
+      const sel = document.getElementById('event-selector');
+      if (sel) currentEventId = sel.value;
+      lastSyncedRegisteredCount = null;
+      lastSyncedEventId = null;
+      lastKnownRegisteredCount = null;
+      registrationsList = [];
+      registrationsById = {};
+      registrationsByShortId = {};
+      checkinsByRegId = {};
+      loadLocalDeviceCheckins(currentEventId);
+      await refreshRosterAndCounts(true);
+    }
+
+    async function refreshRosterAndCounts(showFeedback = false) {
+      if (!supabaseClient || !currentEventId) return;
+      if (isSyncInFlight) {
+        if (!showFeedback) return;
+      }
+      isSyncInFlight = true;
+      const syncStartedAt = Date.now();
+      const targetEventId = currentEventId;
+      const needFullRegistrations = Boolean(
+        showFeedback ||
+        lastSyncedRegisteredCount === null ||
+        lastSyncedEventId !== targetEventId
+      );
+
+      try {
+        let seatRow = null;
+        let regRows = null;
+        let ciRows = [];
+
+        if (needFullRegistrations) {
+          const [seatRes, regRes, ciRes] = await Promise.all([
+            supabaseClient.rpc('get_event_seat_status', { p_event_id: targetEventId }),
+            supabaseClient
+              .from('registrations')
+              .select('id,event_id,user_id,full_name,email,id_value,branch,year,created_at')
+              .eq('event_id', targetEventId)
+              .order('created_at', { ascending: true }),
+            supabaseClient
+              .from('check_ins')
+              .select('id,registration_id,event_id,user_id,checked_in_by,checked_in_at')
+              .eq('event_id', targetEventId)
+              .order('checked_in_at', { ascending: false })
+          ]);
+          if (seatRes.error) throw seatRes.error;
+          if (regRes.error) throw regRes.error;
+          if (ciRes.error) throw ciRes.error;
+
+          seatRow = Array.isArray(seatRes.data) ? seatRes.data[0] : seatRes.data;
+          regRows = Array.isArray(regRes.data) ? regRes.data : [];
+          ciRows = Array.isArray(ciRes.data) ? ciRes.data : [];
+        } else {
+          // Fast 4s background sync: poll only check_ins + seat counter unless registered_count changed
+          const [seatRes, ciRes] = await Promise.all([
+            supabaseClient.rpc('get_event_seat_status', { p_event_id: targetEventId }),
+            supabaseClient
+              .from('check_ins')
+              .select('id,registration_id,event_id,user_id,checked_in_by,checked_in_at')
+              .eq('event_id', targetEventId)
+              .order('checked_in_at', { ascending: false })
+          ]);
+          if (seatRes.error) throw seatRes.error;
+          if (ciRes.error) throw ciRes.error;
+
+          seatRow = Array.isArray(seatRes.data) ? seatRes.data[0] : seatRes.data;
+          ciRows = Array.isArray(ciRes.data) ? ciRes.data : [];
+
+          const remoteRegCount = seatRow && seatRow.registered_count != null
+            ? Number(seatRow.registered_count)
+            : null;
+          if (remoteRegCount !== null && remoteRegCount !== lastSyncedRegisteredCount) {
+            const regRes = await supabaseClient
+              .from('registrations')
+              .select('id,event_id,user_id,full_name,email,id_value,branch,year,created_at')
+              .eq('event_id', targetEventId)
+              .order('created_at', { ascending: true });
+            if (regRes.error) throw regRes.error;
+            regRows = Array.isArray(regRes.data) ? regRes.data : [];
+          }
+        }
+
+        if (targetEventId !== currentEventId) return;
+
+        if (seatRow && seatRow.max_capacity != null) {
+          currentSeatMax = Number(seatRow.max_capacity);
+        } else {
+          currentSeatMax = 210;
+        }
+
+        if (regRows !== null) {
+          registrationsList = regRows;
+          registrationsById = {};
+          registrationsByShortId = {};
+          registrationsList.forEach(indexRegistration);
+          lastSyncedEventId = targetEventId;
+          lastSyncedRegisteredCount = seatRow && seatRow.registered_count != null
+            ? Number(seatRow.registered_count)
+            : registrationsList.length;
+        }
+
+        if (seatRow && seatRow.registered_count != null) {
+          lastKnownRegisteredCount = Number(seatRow.registered_count);
+        } else if (regRows !== null) {
+          lastKnownRegisteredCount = registrationsList.length;
+        }
+
+        const prevKeys = Object.keys(checkinsByRegId);
+        const nextCheckins = {};
+        ciRows.forEach(c => {
+          const k = String(c.registration_id).toLowerCase();
+          nextCheckins[k] = c;
+        });
+
+        for (const [k, rec] of Object.entries(recentLocalInserts)) {
+          if (nextCheckins[k]) {
+            delete recentLocalInserts[k];
+          } else if (rec.at >= syncStartedAt) {
+            nextCheckins[k] = rec.ci;
+          } else {
+            delete recentLocalInserts[k];
+          }
+        }
+
+        let checkinsChanged = prevKeys.length !== Object.keys(nextCheckins).length;
+        if (!checkinsChanged) {
+          for (const k of prevKeys) {
+            if (!nextCheckins[k] || nextCheckins[k].checked_in_at !== checkinsByRegId[k]?.checked_in_at) {
+              checkinsChanged = true;
+              break;
+            }
+          }
+        }
+
+        checkinsByRegId = nextCheckins;
+        pruneLocalDeviceCheckins(nextCheckins);
+
+        updateStatsUI(seatRow);
+        if (regRows !== null || checkinsChanged) {
+          renderRosterList();
+        }
+        if (showFeedback) showToast('Synced latest counts across organizers.', 'success');
+      } catch (err) {
+        console.error('Sync roster error:', err);
+        if (showFeedback) showToast('Sync failed. Check internet connection.', 'error');
+      } finally {
+        isSyncInFlight = false;
+      }
+    }
+
+    function updateStatsUI(seatRow) {
+      const localCheckinCount = Object.keys(checkinsByRegId).length;
+      const enteredCount = seatRow && seatRow.checked_in_count != null
+        ? Math.max(Number(seatRow.checked_in_count), localCheckinCount)
+        : localCheckinCount;
+      const regCount = seatRow && seatRow.registered_count != null
+        ? Number(seatRow.registered_count)
+        : (lastKnownRegisteredCount != null ? Math.max(lastKnownRegisteredCount, registrationsList.length) : registrationsList.length);
+      const maxCap = currentSeatMax || 210;
+      const emptyWalkIn = Math.max(0, maxCap - enteredCount);
+      const regLeft = Math.max(0, maxCap - regCount);
+      const pending = Math.max(0, regCount - enteredCount);
+
+      document.getElementById('stat-entered').textContent = `${enteredCount} / ${maxCap}`;
+      document.getElementById('stat-empty').textContent = String(emptyWalkIn);
+      document.getElementById('stat-registered').textContent = `${regCount} / ${maxCap}`;
+      document.getElementById('stat-reg-left').textContent = `${regLeft} registration slots left`;
+      document.getElementById('stat-pending').textContent = String(pending);
+    }
+
+    function updateStatsFromCache() {
+      updateStatsUI(null);
+    }
+
+    function setRosterFilter(filter, btnEl) {
+      currentFilter = filter;
+      document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+      renderRosterList();
+    }
+
+    function buildRosterActionHtml(r, ci) {
+      if (ci) {
+        const timeStr = ci.checked_in_at
+          ? new Date(ci.checked_in_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+          : '';
+        return `<span class="badge badge-green" style="font-size:11px;padding:5px 10px;" title="Checked in by ${escHtml(ci.checked_in_by)}"><i class="fa-solid fa-circle-check"></i> Entered · ${escHtml(timeStr)}</span>`;
+      }
+      return `<button type="button" class="btn-gold" style="padding:8px 14px;font-size:12px;min-height:36px;" onclick="performCheckInByRegId('${escHtml(r.id)}', this)"><i class="fa-solid fa-check"></i> Check In</button>`;
+    }
+
+    function buildRosterRowHtml(r) {
+      const key = String(r.id).toLowerCase();
+      const ci = checkinsByRegId[key];
+      return `
+        <div class="roster-row" data-reg-id="${escHtml(key)}">
+          <div class="roster-info">
+            <div class="roster-name">${escHtml(r.full_name || 'Student')}</div>
+            <div class="roster-meta">
+              <span><i class="fa-solid fa-id-card"></i> ${escHtml(r._decryptedPin)}</span>
+              <span><i class="fa-solid fa-code-branch"></i> ${escHtml(r.branch || '—')}</span>
+              <span><i class="fa-solid fa-receipt"></i> ${escHtml(r._shortId)}</span>
+            </div>
+          </div>
+          <div class="roster-action">
+            ${buildRosterActionHtml(r, ci)}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRosterList() {
+      const container = document.getElementById('roster-list-container');
+      const countBadge = document.getElementById('roster-count-badge');
+      const query = (document.getElementById('roster-search-input')?.value || '').trim().toLowerCase();
+      if (!container) return;
+
+      const filtered = registrationsList.filter(r => {
+        const isEntered = Boolean(checkinsByRegId[String(r.id).toLowerCase()]);
+        if (currentFilter === 'waiting' && isEntered) return false;
+        if (currentFilter === 'entered' && !isEntered) return false;
+        if (!query) return true;
+        return (
+          String(r.full_name || '').toLowerCase().includes(query) ||
+          String(r.email || '').toLowerCase().includes(query) ||
+          String(r._decryptedPin || '').toLowerCase().includes(query) ||
+          String(r._shortId || '').toLowerCase().includes(query)
+        );
+      });
+
+      if (countBadge) countBadge.textContent = `${filtered.length} Showing`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:24px;">No matching registrations found.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(buildRosterRowHtml).join('');
+    }
+
+    function applyOptimisticCheckInUI(reg, ci) {
+      const key = String(reg.id).toLowerCase();
+      let addedNew = false;
+      if (!registrationsById[key]) {
+        indexRegistration(reg);
+        registrationsList.push(reg);
+        addedNew = true;
+        if (lastKnownRegisteredCount != null && registrationsList.length > lastKnownRegisteredCount) {
+          lastKnownRegisteredCount = registrationsList.length;
+        }
+      }
+
+      updateStatsFromCache();
+
+      const container = document.getElementById('roster-list-container');
+      const countBadge = document.getElementById('roster-count-badge');
+      if (!container) return;
+
+      const rowEl = container.querySelector(`.roster-row[data-reg-id="${key}"]`);
+      if (currentFilter === 'waiting') {
+        if (rowEl) rowEl.remove();
+        const remaining = container.querySelectorAll('.roster-row').length;
+        if (countBadge) countBadge.textContent = `${remaining} Showing`;
+        if (remaining === 0) {
+          container.innerHTML = `<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:24px;">No matching registrations found.</div>`;
+        }
+        return;
+      }
+
+      if (rowEl && !addedNew) {
+        const actionEl = rowEl.querySelector('.roster-action');
+        if (actionEl) actionEl.innerHTML = buildRosterActionHtml(reg, ci);
+        return;
+      }
+
+      if (currentFilter === 'entered' || addedNew) {
+        renderRosterList();
+      }
+    }
+
+    function renderDuplicateVerdict(reg, ci, elapsedMsText) {
+      const key = String(reg.id || '').toLowerCase();
+      const myEmail = String(currentOrganizerUser?.email || '').trim().toLowerCase();
+      const scannedBy = String(ci?.checked_in_by || '').trim().toLowerCase();
+      const isThisDevice = localDeviceCheckinKeys.has(key) && (!scannedBy || !myEmail || scannedBy === myEmail);
+      const whenStr = ci?.checked_in_at
+        ? new Date(ci.checked_in_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        : 'earlier';
+
+      playScanTone('yellow');
+      if (isThisDevice) {
+        setVerdictBanner(
+          'yellow',
+          `<i class="fa-solid fa-triangle-exclamation"></i> ALREADY SCANNED ON THIS DEVICE / REPEAT SCAN <span class="verdict-latency">${elapsedMsText} ms</span>`,
+          `<strong>${escHtml(reg.full_name)}</strong> (${escHtml(reg._decryptedPin)}) was already scanned on this device at <strong>${escHtml(whenStr)}</strong> · Duplicate check in <strong>${elapsedMsText} ms</strong>.`
+        );
+      } else {
+        const otherOrg = ci?.checked_in_by || 'another organizer';
+        setVerdictBanner(
+          'yellow',
+          `<i class="fa-solid fa-shield-halved"></i> DUPLICATE / POSSIBLE SCREENSHOT — ALREADY SCANNED BY ${escHtml(otherOrg)} <span class="verdict-latency">${elapsedMsText} ms</span>`,
+          `<strong>${escHtml(reg.full_name)}</strong> (${escHtml(reg._decryptedPin)}) was already checked in at <strong>${escHtml(whenStr)}</strong> by <strong>${escHtml(otherOrg)}</strong>. Verify identity before entry · Detected in <strong>${elapsedMsText} ms</strong>.`
+        );
+      }
+    }
+
+    async function fetchRegistrationByUuid(uuid) {
+      if (!supabaseClient || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid)) {
+        return null;
+      }
+      const { data } = await supabaseClient
+        .from('registrations')
+        .select('id,event_id,user_id,full_name,email,id_value,branch,year,created_at')
+        .eq('id', uuid)
+        .eq('event_id', currentEventId)
+        .maybeSingle();
+      if (data && String(data.id).toLowerCase() === uuid && data.event_id === currentEventId) {
+        return indexRegistration(data);
+      }
+      return null;
+    }
+
+    async function verifyAndCheckInRawPass(rawCode) {
+      const scanStart = performance.now();
+      const cleaned = String(rawCode || '').trim();
+      if (!cleaned) return;
+
+      let reg = null;
+      if (cleaned.toUpperCase().startsWith('CMREG:')) {
+        const uuid = cleaned.slice(6).trim().toLowerCase();
+        reg = registrationsById[uuid] || await fetchRegistrationByUuid(uuid);
+      } else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleaned)) {
+        const uuid = cleaned.toLowerCase();
+        reg = registrationsById[uuid] || await fetchRegistrationByUuid(uuid);
+      } else {
+        const normShort = cleaned.toUpperCase().startsWith('REG-') ? cleaned.toUpperCase() : `REG-${cleaned.toUpperCase()}`;
+        reg = registrationsByShortId[normShort] || null;
+      }
+
+      if (!reg) {
+        const elapsedMsText = formatElapsedMs(performance.now() - scanStart);
+        playScanTone('red');
+        setVerdictBanner(
+          'red',
+          `<i class="fa-solid fa-circle-xmark"></i> NOT REGISTERED / INVALID PASS <span class="verdict-latency">${elapsedMsText} ms</span>`,
+          `Pass <code>${escHtml(cleaned)}</code> was not found in this event's registered seats.`
+        );
+        return;
+      }
+
+      await performCheckInByRegId(reg.id, null, scanStart);
+    }
+
+    async function performCheckInByRegId(regId, btnEl = null, scanStart = performance.now()) {
+      if (!supabaseClient || !currentOrganizerUser) return;
+      warmAudioContext();
+      const key = String(regId || '').toLowerCase();
+      const reg = registrationsById[key];
+      if (!reg) {
+        const elapsedMsText = formatElapsedMs(performance.now() - scanStart);
+        playScanTone('red');
+        setVerdictBanner(
+          'red',
+          `<i class="fa-solid fa-circle-xmark"></i> NOT REGISTERED <span class="verdict-latency">${elapsedMsText} ms</span>`,
+          'Registration record not found for selected event.'
+        );
+        return;
+      }
+
+      // Instant in-memory duplicate check (<5ms) BEFORE any network call
+      const existingCi = checkinsByRegId[key];
+      if (existingCi) {
+        const elapsedMsText = formatElapsedMs(performance.now() - scanStart);
+        renderDuplicateVerdict(reg, existingCi, elapsedMsText);
+        return;
+      }
+
+      if (inFlightScanKeys.has(key)) return;
+      inFlightScanKeys.add(key);
+
+      const origHtml = btnEl ? btnEl.innerHTML : '';
+      if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
+
+      const organizerEmail = (currentOrganizerUser.email || '').trim().toLowerCase();
+
+      try {
+        const { error } = await supabaseClient
+          .from('check_ins')
+          .insert({
+            registration_id: reg.id,
+            event_id: reg.event_id,
+            user_id: reg.user_id,
+            checked_in_by: organizerEmail
+          });
+
+        if (error) {
+          if (error.code === '23505' || String(error.message || '').includes('uq_check_ins_registration')) {
+            const { data: dupCi } = await supabaseClient
+              .from('check_ins')
+              .select('id,registration_id,event_id,user_id,checked_in_by,checked_in_at')
+              .eq('registration_id', reg.id)
+              .maybeSingle();
+            const resolvedCi = dupCi || {
+              registration_id: reg.id,
+              event_id: reg.event_id,
+              user_id: reg.user_id,
+              checked_in_by: 'another organizer',
+              checked_in_at: new Date().toISOString()
+            };
+            checkinsByRegId[key] = resolvedCi;
+            applyOptimisticCheckInUI(reg, resolvedCi);
+            const elapsedMsText = formatElapsedMs(performance.now() - scanStart);
+            renderDuplicateVerdict(reg, resolvedCi, elapsedMsText);
+            return;
+          }
+          throw error;
+        }
+
+        const optimisticCi = {
+          registration_id: reg.id,
+          event_id: reg.event_id,
+          user_id: reg.user_id,
+          checked_in_by: organizerEmail,
+          checked_in_at: new Date().toISOString()
+        };
+        markLocalDeviceCheckin(key);
+        recentLocalInserts[key] = { ci: optimisticCi, at: Date.now() };
+        checkinsByRegId[key] = optimisticCi;
+        applyOptimisticCheckInUI(reg, optimisticCi);
+
+        const elapsedMsText = formatElapsedMs(performance.now() - scanStart);
+        playScanTone('green');
+        setVerdictBanner(
+          'green',
+          `<i class="fa-solid fa-circle-check"></i> VERIFIED — ALLOW ENTRY <span class="verdict-latency">${elapsedMsText} ms</span>`,
+          `<strong>${escHtml(reg.full_name)}</strong> · PIN: <strong>${escHtml(reg._decryptedPin)}</strong> · ${escHtml(reg.branch || '—')} · Pass ${escHtml(reg._shortId)} · Checked in in <strong>${elapsedMsText} ms</strong>`
+        );
+      } catch (err) {
+        console.error('Check-in error:', err);
+        const elapsedMsText = formatElapsedMs(performance.now() - scanStart);
+        playScanTone('red');
+        setVerdictBanner(
+          'red',
+          `<i class="fa-solid fa-circle-exclamation"></i> CHECK-IN FAILED <span class="verdict-latency">${elapsedMsText} ms</span>`,
+          escHtml(err.message || 'Database error. Try again.')
+        );
+      } finally {
+        inFlightScanKeys.delete(key);
+        if (btnEl && btnEl.isConnected) { btnEl.disabled = false; btnEl.innerHTML = origHtml; }
+      }
+    }
+
+    function handleManualCodeSubmit(ev) {
+      ev.preventDefault();
+      warmAudioContext();
+      const input = document.getElementById('manual-pass-input');
+      if (!input) return;
+      verifyAndCheckInRawPass(input.value);
+      input.value = '';
+    }
+
+    // Camera QR Scanner (`html5-qrcode`)
+    let qrScannerInstance = null;
+    let availableCameras = [];
+    let activeCameraIndex = 0;
+    let lastDecodedCode = '';
+    let lastDecodedAt = 0;
+
+    async function startQrCamera() {
+      warmAudioContext();
+      if (typeof Html5Qrcode === 'undefined') {
+        showToast('QR Scanner library still loading. Please retry or use PIN Search.', 'error');
+        return;
+      }
+      const statusPill = document.getElementById('camera-status-pill');
+      try {
+        if (!qrScannerInstance) {
+          const html5Config = {
+            experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+          };
+          if (typeof Html5QrcodeSupportedFormats !== 'undefined') {
+            html5Config.formatsToSupport = [Html5QrcodeSupportedFormats.QR_CODE];
+          }
+          qrScannerInstance = new Html5Qrcode('qr-reader', html5Config);
+        }
+        availableCameras = await Html5Qrcode.getCameras();
+        const backIdx = availableCameras.findIndex(c => /back|rear|environment/i.test(c.label || ''));
+        if (activeCameraIndex === 0 && backIdx >= 0) activeCameraIndex = backIdx;
+        const camConfig = availableCameras[activeCameraIndex]
+          ? { deviceId: { exact: availableCameras[activeCameraIndex].id } }
+          : { facingMode: 'environment' };
+
+        await qrScannerInstance.start(
+          camConfig,
+          {
+            fps: 20,
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+              const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+              const size = Math.max(50, Math.floor(minEdge * 0.7));
+              return { width: size, height: size };
+            }
+          },
+          decodedText => {
+            const now = Date.now();
+            if (decodedText === lastDecodedCode && now - lastDecodedAt < 2000) return;
+            lastDecodedCode = decodedText;
+            lastDecodedAt = now;
+            verifyAndCheckInRawPass(decodedText);
+          }
+        );
+
+        document.getElementById('btn-start-cam').style.display = 'none';
+        document.getElementById('btn-stop-cam').style.display = 'inline-flex';
+        if (availableCameras.length > 1) document.getElementById('btn-switch-cam').style.display = 'inline-flex';
+        if (statusPill) { statusPill.className = 'badge badge-green'; statusPill.textContent = 'LIVE SCANNING'; }
+      } catch (err) {
+        console.error('Camera start failed:', err);
+        showToast('Could not open camera. Allow camera permissions or use PIN Search.', 'error');
+      }
+    }
+
+    async function stopQrCamera() {
+      const statusPill = document.getElementById('camera-status-pill');
+      try {
+        if (qrScannerInstance && qrScannerInstance.isScanning) {
+          await qrScannerInstance.stop();
+        }
+      } catch (e) {}
+      document.getElementById('btn-start-cam').style.display = 'inline-flex';
+      document.getElementById('btn-stop-cam').style.display = 'none';
+      document.getElementById('btn-switch-cam').style.display = 'none';
+      if (statusPill) { statusPill.className = 'badge badge-locked'; statusPill.textContent = 'CAMERA IDLE'; }
+    }
+
+    async function switchQrCamera() {
+      if (availableCameras.length < 2) return;
+      activeCameraIndex = (activeCameraIndex + 1) % availableCameras.length;
+      await stopQrCamera();
+      await startQrCamera();
+    }
+
+    function csvEscape(v) {
+      const s = String(v == null ? '' : v);
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+
+    function exportOfflineRosterCSV() {
+      const headers = ['Full Name', 'Email', 'PIN', 'Branch', 'Year', 'Receipt ID', 'Entry Status', 'Checked In At', 'Checked In By'];
+      const rows = registrationsList.map(r => {
+        const ci = checkinsByRegId[String(r.id).toLowerCase()];
+        return [
+          r.full_name || '',
+          r.email || '',
+          r._decryptedPin || '',
+          r.branch || '',
+          r.year || '',
+          r._shortId || '',
+          ci ? 'ENTERED' : 'WAITING',
+          ci?.checked_in_at || '',
+          ci?.checked_in_by || ''
+        ].map(csvEscape).join(',');
+      });
+      const csvContent = [headers.map(csvEscape).join(','), ...rows].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `CodeMiners_Offline_Roster_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${registrationsList.length} registrations to CSV!`, 'success');
+    }
+  </script>
+</body>
+</html>

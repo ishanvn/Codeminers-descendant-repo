@@ -10,6 +10,9 @@
       "**/node_modules/**",
       "package.json",
       "package-lock.json",
+      "server.js",
+      "inject-keys.js",
+      "supabase/**",
       "**/*.csv",
       "**/*.xlsx",
       "**/*.py"

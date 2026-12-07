@@ -29,7 +29,7 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Configuration variables
-const WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || "whsec_Nq9gJ72kVT1f8eZ7P6bQ4w2x";
+const WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || "";
 const GOOGLE_SHEETS_URL = process.env.GOOGLE_SHEETS_WEBHOOK_URL || "https://script.google.com/macros/s/AKfycbxz-7gHowiQ7B-MLiSHOO3U6qclqm7Hr4oKaChr8a8Wqw31Y2Y9TBBDBIaExXKGwJNl/exec";
 
 // Enable CORS
@@ -52,6 +52,10 @@ app.get('/health', (req, res) => {
 
 // Razorpay Webhook listener endpoint
 app.post('/api/razorpay-webhook', async (req, res) => {
+  if (!WEBHOOK_SECRET) {
+    console.error("RAZORPAY_WEBHOOK_SECRET is not configured.");
+    return res.status(500).send("Webhook secret not configured.");
+  }
   const signature = req.headers['x-razorpay-signature'];
   
   if (!signature) {
