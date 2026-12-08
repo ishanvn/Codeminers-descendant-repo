@@ -1002,7 +1002,7 @@ function normalizeCollegePin(rawPin) {
     .replace(/^-|-$/g, '');
 }
 
-const VALID_BRANCH_CODES = new Set(['CPS', 'CS', 'AI', 'CCB']);
+const VALID_BRANCH_CODES = new Set(['CPS', 'CS', 'AI', 'CCB', 'ECE', 'EVE', 'BME', 'SCT', 'EI']);
 
 /**
  * Validates College PIN format (26054-CODE-001 for 1st Yr, 25054-CODE-001 for 2nd Yr)
@@ -1016,14 +1016,14 @@ function validateCollegePin(rawPin, yearVal = '', branchVal = '') {
   const yearNorm = String(yearVal || '').trim().toLowerCase();
   const branchNorm = String(branchVal || '').trim().toUpperCase();
   const expectedPrefix = yearNorm === 'first' ? '26054' : (yearNorm === 'second' ? '25054' : '');
-  const m = pin.match(/^(25054|26054)-(CPS|CS|AI|CCB)-([0-9]{2,4}[A-Z]?)$/);
-  if (!m) {
+  const m = pin.match(/^(25054|26054)-([A-Z]{2,5})-([0-9]{2,4}[A-Z]?)$/);
+  if (!m || !VALID_BRANCH_CODES.has(m[2])) {
     const samplePrefix = expectedPrefix || '25054';
     const sampleBranch = VALID_BRANCH_CODES.has(branchNorm) ? branchNorm : 'CPS';
     return {
       valid: false,
       pin,
-      error: `Invalid PIN format. Use ${samplePrefix}-${sampleBranch}-001 (e.g. 26054-CPS-001 for 1st Yr or 25054-CPS-001 for 2nd Yr).`
+      error: `Invalid PIN format. Use ${samplePrefix}-${sampleBranch}-001 (e.g. 26054-${sampleBranch}-001 for 1st Yr or 25054-${sampleBranch}-001 for 2nd Yr).`
     };
   }
   const [, prefix, pinBranch] = m;
@@ -1294,7 +1294,7 @@ async function regNext(step) {
     }
 
     if (!branch) {
-      showToast('Please select your Branch (CPS, CS, AI, or CCB).', 'error');
+      showToast('Please select your Branch.', 'error');
       return;
     }
 

@@ -233,7 +233,7 @@
                   <span id="home-cybersec-status-badge" class="badge badge-locked" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-lock"></i> COMING SOON</span>
                 </div>
                 <div class="event-title">Cyber Security Basics</div>
-                <div class="event-desc">Learn core cybersecurity principles, common threat vectors, and essential defensive practices. Open to 1st &amp; 2nd year students across CPS, CS, AI, and CCB.</div>
+                <div class="event-desc">Learn core cybersecurity principles, common threat vectors, and essential defensive practices. Open to 1st &amp; 2nd year students across CPS, CS, AI, CCB, ECE, EVE, BME, SCT, and EI.</div>
                 <div class="event-footer">
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     <span class="badge badge-gold"><i class="fa-solid fa-user-check"></i> Individual Session · Free</span>
@@ -555,6 +555,11 @@
                         <option value="CS" style="background:var(--dark-stone);">Computer Science (CS)</option>
                         <option value="AI" style="background:var(--dark-stone);">Artificial Intelligence (AI)</option>
                         <option value="CCB" style="background:var(--dark-stone);">Cloud Computing and Big Data (CCB)</option>
+                        <option value="ECE" style="background:var(--dark-stone);">Electronics and Communication Engineering (ECE)</option>
+                        <option value="EVE" style="background:var(--dark-stone);">Electronics and Video Engineering (EVE)</option>
+                        <option value="BME" style="background:var(--dark-stone);">Bio Medical Engineering (BME)</option>
+                        <option value="SCT" style="background:var(--dark-stone);">Semiconductor Technology (SCT)</option>
+                        <option value="EI" style="background:var(--dark-stone);">Electronics and Instrumentation Engineering (EI)</option>
                       </select>
                     </div>
                   </div>
@@ -1533,7 +1538,7 @@
   </div><!-- /.page-wrapper -->
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="portal-script.min.js?v=40"></script>
+  <script src="portal-script.min.js?v=41"></script>
   <script>
     // Initialize theme from localStorage immediately to prevent color flash
     (function() {
@@ -2126,8 +2131,8 @@
         showOnboardErr('Please select your Year of Study.');
         return;
       }
-      if (!(window.isValidBranchCode ? window.isValidBranchCode(branchVal) : ['CPS', 'CS', 'AI', 'CCB'].includes(branchVal))) {
-        showOnboardErr('Please select your Branch (CPS, CS, AI, or CCB).');
+      if (!(window.isValidBranchCode ? window.isValidBranchCode(branchVal) : ['CPS', 'CS', 'AI', 'CCB', 'ECE', 'EVE', 'BME', 'SCT', 'EI'].includes(branchVal))) {
+        showOnboardErr('Please select your Branch.');
         return;
       }
       const onboardPinCheck = window.validateCollegePin
@@ -2268,6 +2273,11 @@
               <option value="CS" style="background: var(--dark-stone);">Computer Science (CS)</option>
               <option value="AI" style="background: var(--dark-stone);">Artificial Intelligence (AI)</option>
               <option value="CCB" style="background: var(--dark-stone);">Cloud Computing and Big Data (CCB)</option>
+              <option value="ECE" style="background: var(--dark-stone);">Electronics and Communication Engineering (ECE)</option>
+              <option value="EVE" style="background: var(--dark-stone);">Electronics and Video Engineering (EVE)</option>
+              <option value="BME" style="background: var(--dark-stone);">Bio Medical Engineering (BME)</option>
+              <option value="SCT" style="background: var(--dark-stone);">Semiconductor Technology (SCT)</option>
+              <option value="EI" style="background: var(--dark-stone);">Electronics and Instrumentation Engineering (EI)</option>
             </select>
           </div>
         </div>
