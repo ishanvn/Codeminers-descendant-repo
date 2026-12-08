@@ -555,8 +555,13 @@ function updateRegisteredEventUI() {
   const optStatus = document.getElementById('opt-status-cyber_security_basics');
   const optBadge = document.getElementById('opt-badge-cyber_security_basics');
   const step1Btn = document.getElementById('reg-step-1-btn');
+  const heroCtaEl = document.getElementById('home-hero-reg-cta');
 
   if (existingReg) {
+    if (heroCtaEl) {
+      heroCtaEl.style.display = 'block';
+      heroCtaEl.innerHTML = `<button type="button" class="btn-gold" onclick="startRegistrationFor('Cyber Security Basics')"><i class="fa-solid fa-qrcode"></i> View Your Entry Pass QR</button>`;
+    }
     if (optCard) optCard.setAttribute('data-reg-open', 'true');
     if (optRadio) { optRadio.disabled = false; optRadio.checked = true; }
     if (homeBadge) {
@@ -583,6 +588,7 @@ function updateRegisteredEventUI() {
       step1Btn.innerHTML = '<i class="fa-solid fa-receipt"></i> VIEW REGISTRATION DETAILS';
     }
   } else if (isEventRegistrationOpen('Cyber Security Basics') && isCapacityFull) {
+    if (heroCtaEl) heroCtaEl.style.display = 'none';
     if (optCard) optCard.setAttribute('data-reg-open', 'false');
     if (optRadio) { optRadio.disabled = true; optRadio.checked = false; }
     if (homeBadge) {
@@ -609,6 +615,15 @@ function updateRegisteredEventUI() {
       step1Btn.innerHTML = `<i class="fa-solid fa-ban"></i> REGISTRATIONS FULL (${seatInfo.max_capacity}/${seatInfo.max_capacity})`;
     }
   } else if (isEventRegistrationOpen('Cyber Security Basics')) {
+    if (heroCtaEl) {
+      heroCtaEl.style.display = 'block';
+      heroCtaEl.innerHTML = `
+        <button type="button" class="btn-gold" onclick="startRegistrationFor('Cyber Security Basics')">
+          <i class="fa-solid fa-bolt"></i> Register for Cyber Security Basics (Free) &rarr;
+        </button>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">Profile alone does not reserve a seat &mdash; click above to generate your Entry Pass QR.</div>
+      `;
+    }
     if (optCard) optCard.setAttribute('data-reg-open', 'true');
     if (optRadio) { optRadio.disabled = false; optRadio.checked = true; }
     if (homeBadge) {
@@ -635,6 +650,7 @@ function updateRegisteredEventUI() {
       step1Btn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> CONTINUE TO REGISTRATION &rarr;';
     }
   } else {
+    if (heroCtaEl) heroCtaEl.style.display = 'none';
     if (optCard) optCard.setAttribute('data-reg-open', 'false');
     if (optRadio) { optRadio.disabled = true; optRadio.checked = false; }
     if (homeBadge) {
@@ -958,7 +974,7 @@ function renderEventSummaryBanner(eventName) {
   const feeBadge = feeInfo.total > 0 ? `₹${feeInfo.total}` : 'FREE';
   const seatInfo = eventSeatStatusCache[eventName.trim()] || null;
   const seatSub = seatInfo && seatInfo.max_capacity != null
-    ? ` · ${Math.max(0, Number(seatInfo.remaining_seats))} / ${seatInfo.max_capacity} seats left`
+    ? ` · ${Math.max(0, Number(seatInfo.remaining_seats))} seats available`
     : '';
   bannerEl.innerHTML = `
     <div style="background: linear-gradient(135deg, rgba(240, 165, 0, 0.12), rgba(255, 140, 0, 0.08)); border: 1.5px solid rgba(240, 165, 0, 0.35); border-radius: 12px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
@@ -975,13 +991,58 @@ function renderEventSummaryBanner(eventName) {
 }
 
 /**
- * Normalizes College PIN inputs consistently (trimmed and uppercased) without rejecting custom formats.
+ * Normalizes College PIN inputs consistently (trimmed, uppercased, underscores/spaces normalized to hyphens).
  */
 function normalizeCollegePin(rawPin) {
-  return String(rawPin || '').trim().toUpperCase();
+  return String(rawPin || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[_\s]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
 }
 
 const VALID_BRANCH_CODES = new Set(['CPS', 'CS', 'AI', 'CCB']);
+
+/**
+ * Validates College PIN format (26054-CODE-001 for 1st Yr, 25054-CODE-001 for 2nd Yr)
+ * and matches optional year and branch selections.
+ */
+function validateCollegePin(rawPin, yearVal = '', branchVal = '') {
+  const pin = normalizeCollegePin(rawPin);
+  if (!pin) {
+    return { valid: false, pin, error: 'Please enter your College PIN Number.' };
+  }
+  const yearNorm = String(yearVal || '').trim().toLowerCase();
+  const branchNorm = String(branchVal || '').trim().toUpperCase();
+  const expectedPrefix = yearNorm === 'first' ? '26054' : (yearNorm === 'second' ? '25054' : '');
+  const m = pin.match(/^(25054|26054)-(CPS|CS|AI|CCB)-([0-9]{2,4}[A-Z]?)$/);
+  if (!m) {
+    const samplePrefix = expectedPrefix || '25054';
+    const sampleBranch = VALID_BRANCH_CODES.has(branchNorm) ? branchNorm : 'CPS';
+    return {
+      valid: false,
+      pin,
+      error: `Invalid PIN format. Use ${samplePrefix}-${sampleBranch}-001 (e.g. 26054-CPS-001 for 1st Yr or 25054-CPS-001 for 2nd Yr).`
+    };
+  }
+  const [, prefix, pinBranch] = m;
+  if (expectedPrefix && prefix !== expectedPrefix) {
+    return {
+      valid: false,
+      pin,
+      error: `${yearNorm === 'first' ? 'First Year' : 'Second Year'} PINs start with ${expectedPrefix} (yours starts with ${prefix}). Please check your Year of Study or PIN.`
+    };
+  }
+  if (VALID_BRANCH_CODES.has(branchNorm) && pinBranch !== branchNorm) {
+    return {
+      valid: false,
+      pin,
+      error: `Your PIN has branch ${pinBranch}, which does not match selected Branch ${branchNorm}.`
+    };
+  }
+  return { valid: true, pin, error: '' };
+}
 
 /**
  * Updates a PIN field placeholder and optional hint caption using the selected year and branch code.
@@ -1014,22 +1075,95 @@ function attachPinAutoUppercase() {
     if (!el || el.dataset.pinUpperBound === '1') return;
     el.dataset.pinUpperBound = '1';
     el.addEventListener('input', () => {
-      const upper = el.value.toUpperCase();
-      if (el.value !== upper) {
+      const cleaned = el.value.toUpperCase().replace(/[_\s]/g, '-');
+      if (el.value !== cleaned) {
         const start = el.selectionStart;
         const end = el.selectionEnd;
-        el.value = upper;
+        el.value = cleaned;
         if (typeof start === 'number' && typeof end === 'number') {
           el.setSelectionRange(start, end);
         }
       }
     });
+    el.addEventListener('blur', () => {
+      const norm = normalizeCollegePin(el.value);
+      if (el.value !== norm) el.value = norm;
+    });
   });
+}
+
+/**
+ * Propagates updated username, full_name, and/or plaintext PIN to registrations,
+ * invitations, local registration caches, and open certificates/receipt UI.
+ */
+async function syncRegisteredIdentityFields({ username, fullName, pin } = {}) {
+  const user = window.currentUser;
+  if (!user || typeof supabaseClient === 'undefined') return;
+
+  const cleanUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
+  const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
+  const cleanPin = typeof pin === 'string' ? normalizeCollegePin(pin) : '';
+
+  const regPatch = {};
+  if (cleanName) regPatch.full_name = cleanName;
+  if (cleanPin) regPatch.id_value = cleanPin;
+
+  if (Object.keys(regPatch).length > 0) {
+    try {
+      await supabaseClient
+        .from('registrations')
+        .update(regPatch)
+        .eq('user_id', user.uid);
+    } catch (regSyncErr) {
+      console.warn('Non-critical registration identity sync notice:', regSyncErr);
+    }
+  }
+
+  if (cleanUsername) {
+    try {
+      await supabaseClient
+        .from('invitations')
+        .update({ receiver_username: cleanUsername })
+        .eq('receiver_uid', user.uid);
+    } catch (invErr) {}
+  }
+
+  if (cleanName) {
+    try {
+      await supabaseClient
+        .from('invitations')
+        .update({ sender_name: cleanName })
+        .eq('sender_id', user.uid);
+    } catch (invNameErr) {}
+  }
+
+  const updateLocalReg = (row) => {
+    if (!row) return;
+    if (cleanName) row.full_name = cleanName;
+    if (cleanPin) row.id_value = cleanPin;
+  };
+  Object.values(userRegistrationsById || {}).forEach(updateLocalReg);
+  Object.values(userRegistrationsMap || {}).forEach(updateLocalReg);
+
+  if (cleanName) {
+    const receiptNameEl = document.getElementById('receipt-name');
+    if (receiptNameEl && receiptNameEl.textContent.trim() !== '—') receiptNameEl.textContent = cleanName;
+  }
+  if (cleanPin) {
+    const receiptPinEl = document.getElementById('receipt-pin');
+    if (receiptPinEl && receiptPinEl.textContent.trim() !== '—') receiptPinEl.textContent = cleanPin;
+  }
+
+  if (typeof syncUserCertificates === 'function') {
+    await syncUserCertificates().catch(() => {});
+  }
 }
 
 window.VALID_BRANCH_CODES = VALID_BRANCH_CODES;
 window.isValidBranchCode = (val) => VALID_BRANCH_CODES.has(String(val || '').trim());
 window.normalizeCollegePin = normalizeCollegePin;
+window.validateCollegePin = validateCollegePin;
+window.syncRegisteredIdentityFields = syncRegisteredIdentityFields;
 window.updatePinFieldHint = updatePinFieldHint;
 window.attachPinAutoUppercase = attachPinAutoUppercase;
 
@@ -1154,13 +1288,6 @@ async function regNext(step) {
       return;
     }
     
-    const idVal = normalizeCollegePin(pin || hallticket);
-    if (pin && document.getElementById('r-pin')) document.getElementById('r-pin').value = idVal;
-    if (!idVal) {
-      showToast('Please enter your PIN Number.', 'error');
-      return;
-    }
-
     if (!year) {
       showToast('Please select your Year of Study.', 'error');
       return;
@@ -1168,6 +1295,14 @@ async function regNext(step) {
 
     if (!branch) {
       showToast('Please select your Branch (CPS, CS, AI, or CCB).', 'error');
+      return;
+    }
+
+    const pinCheck = validateCollegePin(pin || hallticket, year, branch);
+    const idVal = pinCheck.pin;
+    if (document.getElementById('r-pin')) document.getElementById('r-pin').value = idVal;
+    if (!pinCheck.valid) {
+      showToast(pinCheck.error, 'error', 5500);
       return;
     }
     
@@ -1484,8 +1619,19 @@ async function processRegistration(btnElement, paymentId = null) {
       try {
         await supabaseClient
           .from('profiles')
-          .update({ pin: encryptData(idValue, user.uid), year: studyYear, branch: branchVal, updated_at: new Date().toISOString() })
+          .update({ full_name: fullName, pin: encryptData(idValue, user.uid), year: studyYear, branch: branchVal, updated_at: new Date().toISOString() })
           .eq('id', user.uid);
+        if (currentUserDoc) {
+          currentUserDoc.full_name = fullName;
+          currentUserDoc.year = studyYear;
+          currentUserDoc.branch = branchVal;
+        }
+        const pfName = document.getElementById('profile-fullname');
+        if (pfName) pfName.textContent = fullName;
+        const pdName = document.getElementById('profile-display-name');
+        if (pdName) pdName.textContent = fullName;
+        const pfEditName = document.getElementById('edit-fullname');
+        if (pfEditName) pfEditName.value = fullName;
       } catch (profErr) {
         console.warn("Non-critical profile sync error after registration:", profErr);
       }

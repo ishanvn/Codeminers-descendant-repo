@@ -180,6 +180,7 @@
           <span style="color: var(--text-muted);">A community of innovators, developers, and problem-solvers dedicated to creating
             opportunities for students through workshops, hackathons, and technical events.</span>
         </p>
+        <div id="home-hero-reg-cta" style="display:none; margin-top: 22px;"></div>
       </div>
 
       <div class="section-inner" style="padding-top:0;">
@@ -1532,7 +1533,7 @@
   </div><!-- /.page-wrapper -->
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="portal-script.min.js?v=38"></script>
+  <script src="portal-script.min.js?v=40"></script>
   <script>
     // Initialize theme from localStorage immediately to prevent color flash
     (function() {
@@ -1789,6 +1790,21 @@
         // Sync team section and await parallel registration/certificate hydration
         syncTeamSection();
         await Promise.all([regSyncPromise, certSyncPromise]);
+
+        try {
+          const postOnboardEv = sessionStorage.getItem('cm_post_onboard_reg');
+          if (postOnboardEv) {
+            sessionStorage.removeItem('cm_post_onboard_reg');
+            const isAlreadyReg = typeof getCachedRegistrationForEvent === 'function' && getCachedRegistrationForEvent(postOnboardEv);
+            const isOpenNow = typeof isEventRegistrationOpen === 'function' && isEventRegistrationOpen(postOnboardEv);
+            if (!isAlreadyReg && isOpenNow && typeof startRegistrationFor === 'function') {
+              await startRegistrationFor(postOnboardEv);
+              if (typeof showToast === 'function') {
+                showToast('Profile saved! Tap SUBMIT REGISTRATION below to get your Entry Pass QR.', 'info', 6000);
+              }
+            }
+          }
+        } catch (redirectErr) {}
       } else {
         window.location.href = 'index.html';
       }
@@ -1840,11 +1856,14 @@
 
       const input = document.getElementById('inline-pin-input');
       const btn = document.getElementById('inline-pin-save-btn');
-      const newPin = window.normalizeCollegePin ? window.normalizeCollegePin(input?.value) : (input?.value || '').trim().toUpperCase();
+      const pinCheck = window.validateCollegePin
+        ? window.validateCollegePin(input?.value, currentUserDoc?.year, currentUserDoc?.branch)
+        : { valid: Boolean((input?.value || '').trim()), pin: (input?.value || '').trim().toUpperCase(), error: 'Please enter your PIN Number.' };
+      const newPin = pinCheck.pin;
       if (input) input.value = newPin;
 
-      if (!newPin) {
-        showToast('Please enter your PIN Number.', 'error');
+      if (!pinCheck.valid) {
+        showToast(pinCheck.error, 'error', 5500);
         return;
       }
 
@@ -1856,10 +1875,14 @@
         const encPin = encryptData(newPin, user.uid);
         const { error } = await supabaseClient
           .from('profiles')
-          .update({ pin: encPin })
+          .update({ pin: encPin, updated_at: new Date().toISOString() })
           .eq('id', user.uid);
 
         if (error) throw error;
+
+        if (typeof window.syncRegisteredIdentityFields === 'function') {
+          await window.syncRegisteredIdentityFields({ pin: newPin });
+        }
 
         if (currentUserDoc) currentUserDoc.pin = encPin;
         const pinEl = document.getElementById('profile-pin');
@@ -1869,7 +1892,7 @@
         const regPinEl = document.getElementById('r-pin');
         if (regPinEl) regPinEl.value = newPin;
 
-        showToast('PIN Number updated successfully!', 'success');
+        showToast('PIN Number updated across profile and registrations!', 'success');
         toggleInlinePinEdit(false);
       } catch (err) {
         console.error('Error updating PIN:', err);
@@ -1914,8 +1937,21 @@
         showToast('Please enter your Full Name (at least 2 characters).', 'error');
         return;
       }
-      const newPin = window.normalizeCollegePin ? window.normalizeCollegePin(document.getElementById('edit-pin').value) : document.getElementById('edit-pin').value.trim().toUpperCase();
-      document.getElementById('edit-pin').value = newPin;
+      const rawEditPin = document.getElementById('edit-pin').value.trim();
+      let newPin = '';
+      if (rawEditPin) {
+        const pinCheck = window.validateCollegePin
+          ? window.validateCollegePin(rawEditPin, currentUserDoc?.year, currentUserDoc?.branch)
+          : { valid: true, pin: rawEditPin.toUpperCase(), error: '' };
+        newPin = pinCheck.pin;
+        document.getElementById('edit-pin').value = newPin;
+        if (!pinCheck.valid) {
+          showToast(pinCheck.error, 'error', 5500);
+          return;
+        }
+      } else {
+        document.getElementById('edit-pin').value = '';
+      }
       const newAbout = document.getElementById('edit-about').value.trim();
 
       const projectItems = document.querySelectorAll('.project-edit-item');
@@ -1963,20 +1999,13 @@
 
         if (error) throw error;
 
-        // Keep existing registrations synced with updated Full Name for receipts & door check-in
-        try {
-          await supabaseClient
-            .from('registrations')
-            .update({ full_name: newFullName })
-            .eq('user_id', user.uid);
-          if (typeof userRegistrationsById === 'object' && userRegistrationsById) {
-            Object.values(userRegistrationsById).forEach(r => { if (r) r.full_name = newFullName; });
-          }
-          if (typeof userRegistrationsMap === 'object' && userRegistrationsMap) {
-            Object.values(userRegistrationsMap).forEach(r => { if (r) r.full_name = newFullName; });
-          }
-        } catch (regSyncErr) {
-          console.warn('Non-critical registration name sync notice:', regSyncErr);
+        // Sync registration records, invitations, receipts & certificates via shared helper
+        if (typeof window.syncRegisteredIdentityFields === 'function') {
+          await window.syncRegisteredIdentityFields({
+            username: newUsername,
+            fullName: newFullName,
+            pin: newPin || undefined
+          });
         }
 
         // Sync display name in Firebase Auth
@@ -1997,10 +2026,6 @@
         document.getElementById('profile-fullname').textContent = newFullName;
         const regNameEl = document.getElementById('r-name');
         if (regNameEl) regNameEl.value = newFullName;
-        const receiptNameEl = document.getElementById('receipt-name');
-        if (receiptNameEl && receiptNameEl.textContent.trim() !== '—') {
-          receiptNameEl.textContent = newFullName;
-        }
 
         document.getElementById('profile-pin').textContent = newPin || 'Not provided';
         const inlinePinInput = document.getElementById('inline-pin-input');
@@ -2097,10 +2122,6 @@
         showOnboardErr('Please enter your Full Name (at least 2 characters).');
         return;
       }
-      if (!pinVal) {
-        showOnboardErr('Please enter your College PIN Number.');
-        return;
-      }
       if (!yearVal) {
         showOnboardErr('Please select your Year of Study.');
         return;
@@ -2109,6 +2130,16 @@
         showOnboardErr('Please select your Branch (CPS, CS, AI, or CCB).');
         return;
       }
+      const onboardPinCheck = window.validateCollegePin
+        ? window.validateCollegePin(pinVal, yearVal, branchVal)
+        : { valid: Boolean(pinVal), pin: pinVal, error: 'Please enter your College PIN Number.' };
+      if (!onboardPinCheck.valid) {
+        showOnboardErr(onboardPinCheck.error);
+        return;
+      }
+      const validatedOnboardPin = onboardPinCheck.pin;
+      const onboardPinEl = document.getElementById('onboard-pin');
+      if (onboardPinEl) onboardPinEl.value = validatedOnboardPin;
 
       const originalBtnHtml = btn ? btn.innerHTML : '';
       if (btn) {
@@ -2130,7 +2161,7 @@
           return;
         }
 
-        const encryptedPin = encryptData(pinVal, user.uid);
+        const encryptedPin = encryptData(validatedOnboardPin, user.uid);
         const nowIso = new Date().toISOString();
         const { error: saveError } = await supabaseClient
           .from('profiles')
@@ -2156,6 +2187,7 @@
           console.warn('Could not sync Firebase displayName:', authErr);
         }
 
+        try { sessionStorage.setItem('cm_post_onboard_reg', 'Cyber Security Basics'); } catch (stErr) {}
         document.getElementById('onboardingModal')?.classList.remove('active');
         window.location.reload();
       } catch (err) {
