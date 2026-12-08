@@ -922,13 +922,8 @@ async function selectEventOption(eventName) {
   const evRecord = resolvedEventCache[selectedEvent.trim()] || await resolveEventRecord(selectedEvent);
   selectedEventId = evRecord ? evRecord.id : null;
 
-  if (!REGISTRATION_OPEN_EVENTS.has(selectedEvent)) {
-    const step1Btn = document.getElementById('reg-step-1-btn');
-    if (step1Btn) {
-      step1Btn.disabled = true;
-      step1Btn.classList.add('btn-locked');
-      step1Btn.innerHTML = '<i class="fa-solid fa-lock"></i> REGISTRATIONS NOT OPEN YET';
-    }
+  if (!isEventRegistrationOpen(selectedEvent) || !isEventActiveForCurrentEnv(evRecord)) {
+    updateRegisteredEventUI();
     return;
   }
 
@@ -950,6 +945,12 @@ async function selectEventOption(eventName) {
       step1Btn.innerHTML = '<i class="fa-solid fa-receipt"></i> VIEW REGISTRATION DETAILS';
     }
     await openRegistrationDetailsFromDB(selectedEvent);
+    return;
+  }
+
+  const seatInfo = eventSeatStatusCache[selectedEvent.trim()] || await syncEventSeatStatus(selectedEvent);
+  if (seatInfo && seatInfo.max_capacity != null && Number(seatInfo.remaining_seats) <= 0) {
+    updateRegisteredEventUI();
     return;
   }
 

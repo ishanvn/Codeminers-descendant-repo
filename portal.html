@@ -482,27 +482,27 @@
             <div class="card-body">
               <div style="display:flex;flex-direction:column;gap:16px;margin-bottom:24px;" id="event-select-container">
                 <!-- Event: Cyber Security Basics -->
-                <div id="opt-card-cyber_security_basics" class="event-select-opt reg-event-card" data-reg-open="false"
+                <div id="opt-card-cyber_security_basics" class="event-select-opt reg-event-card" data-reg-open="true"
                   onclick="selectEventOption('Cyber Security Basics')">
                   <input type="radio" name="event-select" value="cyber_security_basics" data-event-name="Cyber Security Basics"
-                    style="accent-color:var(--gold-primary);width:20px;height:20px;flex-shrink:0;" disabled>
+                    style="accent-color:var(--gold-primary);width:20px;height:20px;flex-shrink:0;" checked>
                   <div class="reg-event-icon">
                     <i class="fa-solid fa-shield-halved"></i>
                   </div>
                   <div style="flex:1;min-width:0;">
                     <div style="font-weight:800;font-size:17px;color:var(--text-light);margin-bottom:6px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
                       Cyber Security Basics <span class="badge badge-gold" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-user"></i> INDIVIDUAL SESSION</span>
-                      <span id="opt-status-cyber_security_basics" class="badge badge-locked" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-lock"></i> LOCKED</span>
+                      <span id="opt-status-cyber_security_basics" class="badge badge-green" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-circle-check"></i> OPEN</span>
                       <span id="opt-seats-cyber_security_basics" class="badge badge-gold" style="font-size:10px;padding:3px 9px;"><i class="fa-solid fa-chair"></i> 210 Seats Cap</span>
                     </div>
                     <div style="font-size:13.5px;color:var(--text-light);line-height:1.45;">
                       Hands-on introduction to cybersecurity fundamentals &nbsp;·&nbsp; <strong style="color:var(--magma-primary);">Free Registration</strong>
                     </div>
                   </div>
-                  <span id="opt-badge-cyber_security_basics" class="badge badge-locked reg-event-badge"><i class="fa-solid fa-lock"></i> LOCKED</span>
+                  <span id="opt-badge-cyber_security_basics" class="badge badge-gold reg-event-badge"><i class="fa-solid fa-circle-check"></i> SELECTED</span>
                 </div>
               </div>
-              <button id="reg-step-1-btn" class="btn-gold btn-locked" disabled onclick="regNext(1)" style="width:100%;justify-content:center;padding:14px;font-size:13px;letter-spacing:1px;opacity:0.7;cursor:not-allowed;"><i class="fa-solid fa-lock"></i> REGISTRATIONS NOT OPEN YET</button>
+              <button id="reg-step-1-btn" class="btn-gold" onclick="regNext(1)" style="width:100%;justify-content:center;padding:14px;font-size:13px;letter-spacing:1px;"><i class="fa-solid fa-arrow-right"></i> CONTINUE TO REGISTRATION &rarr;</button>
             </div>
           </div>
         </div>
@@ -1538,7 +1538,7 @@
   </div><!-- /.page-wrapper -->
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="portal-script.min.js?v=41"></script>
+  <script src="portal-script.min.js?v=42"></script>
   <script>
     // Initialize theme from localStorage immediately to prevent color flash
     (function() {
