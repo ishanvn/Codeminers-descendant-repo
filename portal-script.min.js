@@ -364,12 +364,15 @@ function renderSeatBadges(seatInfo) {
   const isLow = remaining > 0 && remaining <= 40;
 
   const badgeClass = isFull ? 'badge badge-locked' : (isLow ? 'badge badge-amber' : 'badge badge-green');
+  const openSeatsLabel = isLow
+    ? `<i class="fa-solid fa-fire"></i> Only ${remaining} Seats Left!`
+    : `<i class="fa-solid fa-chair"></i> ${remaining} Seats Available`;
   const homeHtml = isFull
     ? `<i class="fa-solid fa-ban"></i> HOUSE FULL (${maxCap}/${maxCap})`
-    : `<i class="fa-solid fa-chair"></i> ${remaining} / ${maxCap} Seats Left`;
+    : openSeatsLabel;
   const step1Html = isFull
     ? `<i class="fa-solid fa-ban"></i> SEATS FULL (${maxCap}/${maxCap})`
-    : `<i class="fa-solid fa-chair"></i> ${remaining} / ${maxCap} Seats Left`;
+    : openSeatsLabel;
 
   const homePill = document.getElementById('home-cybersec-seats-pill');
   if (homePill) {
