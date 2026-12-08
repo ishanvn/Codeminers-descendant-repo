@@ -1293,12 +1293,10 @@
                   <label class="input-label">FULL NAME</label>
                   <div class="input-wrap">
                     <i class="fa-solid fa-user input-ico"></i>
-                    <input type="text" class="field-input" id="edit-fullname" placeholder="" disabled
-                      title="Full Name cannot be changed. Contact support at codeminerscommunity@gmail.com.">
+                    <input type="text" class="field-input" id="edit-fullname" placeholder="Enter your full name" autocomplete="name" required>
                   </div>
-                  <div style="font-size: 10px; color: var(--text-muted); margin-top: 4px;">
-                    Full Name cannot be changed. For corrections, contact <a href="mailto:codeminerscommunity@gmail.com"
-                      style="color: var(--gold-light); text-decoration: underline;">codeminerscommunity@gmail.com</a>
+                  <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+                    Used on your registrations, Entry Pass QR, and certificates.
                   </div>
                 </div>
                 <div>
@@ -1907,6 +1905,10 @@
       if (!user) return;
 
       const newFullName = document.getElementById('edit-fullname').value.trim();
+      if (!newFullName || newFullName.length < 2) {
+        showToast('Please enter your Full Name (at least 2 characters).', 'error');
+        return;
+      }
       const newPin = window.normalizeCollegePin ? window.normalizeCollegePin(document.getElementById('edit-pin').value) : document.getElementById('edit-pin').value.trim().toUpperCase();
       document.getElementById('edit-pin').value = newPin;
       const newAbout = document.getElementById('edit-about').value.trim();
@@ -1934,28 +1936,57 @@
         const { error } = await supabaseClient
           .from('profiles')
           .update({
-            full_name: newFullName || null,
+            full_name: newFullName,
             pin: encPin || null,
             about: encAbout || null,
-            projects: encProjects || null
+            projects: encProjects || null,
+            updated_at: new Date().toISOString()
           })
           .eq('id', user.uid);
 
         if (error) throw error;
 
+        // Keep existing registrations synced with updated Full Name for receipts & door check-in
+        try {
+          await supabaseClient
+            .from('registrations')
+            .update({ full_name: newFullName })
+            .eq('user_id', user.uid);
+          if (typeof userRegistrationsById === 'object' && userRegistrationsById) {
+            Object.values(userRegistrationsById).forEach(r => { if (r) r.full_name = newFullName; });
+          }
+          if (typeof userRegistrationsMap === 'object' && userRegistrationsMap) {
+            Object.values(userRegistrationsMap).forEach(r => { if (r) r.full_name = newFullName; });
+          }
+        } catch (regSyncErr) {
+          console.warn('Non-critical registration name sync notice:', regSyncErr);
+        }
+
         // Sync display name in Firebase Auth
-        await user.updateProfile({ displayName: newFullName });
+        try {
+          await user.updateProfile({ displayName: newFullName });
+        } catch (authErr) {
+          console.warn('Could not sync Firebase displayName:', authErr);
+        }
 
-        document.getElementById('profile-display-name').textContent = newFullName || 'CodeMiner';
+        if (currentUserDoc) {
+          currentUserDoc.full_name = newFullName;
+          currentUserDoc.pin = encPin || null;
+        }
+        document.getElementById('profile-display-name').textContent = newFullName;
+        document.getElementById('profile-fullname').textContent = newFullName;
+        const regNameEl = document.getElementById('r-name');
+        if (regNameEl) regNameEl.value = newFullName;
+        const receiptNameEl = document.getElementById('receipt-name');
+        if (receiptNameEl && receiptNameEl.textContent.trim() !== '—') {
+          receiptNameEl.textContent = newFullName;
+        }
 
-        // Update UI View Mode
-        document.getElementById('profile-fullname').textContent = newFullName || 'Not provided';
         document.getElementById('profile-pin').textContent = newPin || 'Not provided';
         const inlinePinInput = document.getElementById('inline-pin-input');
         if (inlinePinInput) inlinePinInput.value = newPin;
         const regPinEl = document.getElementById('r-pin');
         if (regPinEl && newPin) regPinEl.value = newPin;
-        if (currentUserDoc) currentUserDoc.pin = encPin || null;
         document.getElementById('profile-about').textContent = newAbout || 'Write a short bio about yourself...';
 
         const projectsEl = document.getElementById('profile-projects');
@@ -2143,7 +2174,7 @@
         </div>
 
         <div>
-          <label class="input-label">FULL NAME <span style="font-weight: 500; font-size: 10px; color: var(--text-muted);">(Cannot be changed later)</span></label>
+          <label class="input-label">FULL NAME</label>
           <div class="input-wrap">
             <i class="fa-solid fa-user input-ico"></i>
             <input type="text" class="field-input" id="onboard-fullname" placeholder="Enter your full name" autocomplete="name" required>
