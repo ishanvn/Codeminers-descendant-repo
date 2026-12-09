@@ -1003,7 +1003,7 @@ function normalizeCollegePin(rawPin) {
     .replace(/^-|-$/g, '');
 }
 
-const VALID_BRANCH_CODES = new Set(['CPS', 'CS', 'AI', 'CCB', 'ECE', 'EVE', 'BME', 'SCT', 'EI']);
+const VALID_BRANCH_CODES = new Set(['CPS', 'CS', 'AI', 'CCB', 'ECE', 'EVE', 'BME', 'SCT', 'EI', 'ES']);
 
 /**
  * Validates College PIN format (26054-CODE-001 for 1st Yr, 25054-CODE-001 for 2nd Yr)
