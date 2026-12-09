@@ -19,6 +19,54 @@ const SUPABASE_URL = 'https://eojgaytffidifjzvblkx.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_1BKmKltHPRECKUw5F5FZuA_nIqJ-cA7';
 const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
+let _supabaseFirebaseSyncPromise = null;
+let _supabaseFirebaseSyncedUid = '';
+async function ensureSupabaseFirebaseSession(user) {
+  if (!user || typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.auth) return false;
+  if (_supabaseFirebaseSyncedUid === user.uid) {
+    try {
+      const { data: sessData } = await supabaseClient.auth.getSession();
+      const s = sessData && sessData.session;
+      if (s && s.access_token && s.user && s.user.app_metadata && s.user.app_metadata.firebase_uid === user.uid) {
+        if (!s.expires_at || (s.expires_at * 1000 - Date.now()) > 60000) return true;
+      }
+    } catch (_) {}
+  }
+  if (_supabaseFirebaseSyncPromise) return _supabaseFirebaseSyncPromise;
+  _supabaseFirebaseSyncPromise = (async () => {
+    try {
+      if (typeof user.getIdToken !== 'function') return false;
+      const idToken = await user.getIdToken();
+      if (!idToken) return false;
+      const resp = await fetch(`${SUPABASE_URL}/functions/v1/firebase-auth`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${idToken}`,
+          'apikey': SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json'
+        }
+      });
+      if (!resp.ok) return false;
+      const payload = await resp.json();
+      if (!payload || !payload.access_token || !payload.refresh_token) return false;
+      const { error: setErr } = await supabaseClient.auth.setSession({
+        access_token: payload.access_token,
+        refresh_token: payload.refresh_token
+      });
+      if (setErr) return false;
+      _supabaseFirebaseSyncedUid = user.uid;
+      return true;
+    } catch (err) {
+      console.warn('Supabase Firebase session sync warning:', err);
+      return false;
+    } finally {
+      _supabaseFirebaseSyncPromise = null;
+    }
+  })();
+  return _supabaseFirebaseSyncPromise;
+}
+window.ensureSupabaseFirebaseSession = ensureSupabaseFirebaseSession;
+
 // Global fallback helpers if not defined in portal.html
 const GLOBAL_SALT_FALLBACK = 'CM_GlobalSalt_2026_Hash';
 window.encryptGlobal = window.encryptGlobal || function(plainText) {
@@ -2852,7 +2900,7 @@ function loadAllMiners() {
   const timeoutPromise = new Promise((_, reject) => 
     setTimeout(() => reject(new Error("Database request timed out")), 8000)
   );
-  const fetchPromise = supabaseClient.from('profiles').select('*');
+  const fetchPromise = supabaseClient.rpc('list_directory_profiles');
 
   Promise.race([fetchPromise, timeoutPromise])
     .then(({ data, error }) => {
@@ -3963,26 +4011,10 @@ async function sendInvitation() {
     let receiverUid = "";
     let receiverUsername = "";
 
-    const isEmail = identifier.includes('@');
-    let profilesResult;
-
-    if (isEmail) {
-      profilesResult = await supabaseClient
-        .from('profiles')
-        .select('*')
-        .ilike('email', identifier)
-        .maybeSingle();
-    } else {
-      profilesResult = await supabaseClient
-        .from('profiles')
-        .select('*')
-        .or(`username.ilike.%${identifier}%,full_name.ilike.%${identifier}%,email.ilike.%${identifier}%`)
-        .limit(1)
-        .maybeSingle();
-    }
-
-    if (profilesResult.error) throw profilesResult.error;
-    const targetData = profilesResult.data;
+    const { data: targetRows, error: lookupErr } = await supabaseClient
+      .rpc('lookup_profile_for_invite', { p_username: identifier });
+    if (lookupErr) throw lookupErr;
+    const targetData = Array.isArray(targetRows) ? targetRows[0] : targetRows;
 
     if (!targetData) {
       showToast(`User "${identifier}" not found in our records.`, "error");

@@ -24,6 +24,33 @@ const SUPABASE_URL = 'https://eojgaytffidifjzvblkx.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_1BKmKltHPRECKUw5F5FZuA_nIqJ-cA7';
 const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
+async function ensureSupabaseFirebaseSession(user) {
+  if (!user || !supabaseClient || !supabaseClient.auth || typeof user.getIdToken !== 'function') return false;
+  try {
+    const idToken = await user.getIdToken();
+    if (!idToken) return false;
+    const resp = await fetch(`${SUPABASE_URL}/functions/v1/firebase-auth`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${idToken}`,
+        'apikey': SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json'
+      }
+    });
+    if (!resp.ok) return false;
+    const payload = await resp.json();
+    if (!payload || !payload.access_token || !payload.refresh_token) return false;
+    const { error } = await supabaseClient.auth.setSession({
+      access_token: payload.access_token,
+      refresh_token: payload.refresh_token
+    });
+    return !error;
+  } catch (err) {
+    console.warn('Supabase session sync warning:', err);
+    return false;
+  }
+}
+
 // ─────────────────────────────────────────────
 // DOM References
 // ─────────────────────────────────────────────
@@ -504,6 +531,7 @@ DOM.authForm.addEventListener('submit', async (e) => {
       const userCredential = await auth.createUserWithEmailAndPassword(email, password);
       
       await userCredential.user.updateProfile({ displayName: fullName });
+      await ensureSupabaseFirebaseSession(userCredential.user);
 
       // Generate a unique username by checking existence
       let baseUsername = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '');
@@ -515,15 +543,12 @@ DOM.authForm.addEventListener('submit', async (e) => {
       try {
         let attempts = 0;
         while (!isUnique && attempts < 10) {
-          const { data: existing, error: checkError } = await supabaseClient
-            .from('profiles')
-            .select('id')
-            .eq('username', finalUsername)
-            .maybeSingle();
+          const { data: isAvailable, error: checkError } = await supabaseClient
+            .rpc('is_username_available', { p_username: finalUsername, p_exclude_uid: userCredential.user.uid });
             
           if (checkError) throw checkError;
           
-          if (existing) {
+          if (isAvailable === false) {
             attempts++;
             finalUsername = `${baseUsername}_${Math.floor(1000 + Math.random() * 9000)}`;
           } else {
@@ -602,6 +627,7 @@ DOM.authForm.addEventListener('submit', async (e) => {
 async function ensureProfileWithFullName(user) {
   if (!user || !supabaseClient) return true;
   try {
+    await ensureSupabaseFirebaseSession(user);
     const upsertPromise = supabaseClient
       .from('profiles')
       .upsert(

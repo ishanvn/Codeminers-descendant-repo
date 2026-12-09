@@ -1539,7 +1539,7 @@
   </div><!-- /.page-wrapper -->
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="portal-script.min.js?v=43"></script>
+  <script src="portal-script.min.js?v=44"></script>
   <script>
     // Initialize theme from localStorage immediately to prevent color flash
     (function() {
@@ -1628,6 +1628,9 @@
     auth.onAuthStateChanged(async function (user) {
       window.currentUser = user; // Set global user variable for portal-script.js
       if (user) {
+        if (typeof window.ensureSupabaseFirebaseSession === 'function') {
+          await window.ensureSupabaseFirebaseSession(user);
+        }
         const displayEl = document.getElementById('profile-display-name');
         const usernameEl = document.getElementById('profile-username');
         const fullnameEl = document.getElementById('profile-fullname');
@@ -1980,13 +1983,10 @@
       const encProjects = encryptData(JSON.stringify(newProjects), user.uid);
 
       try {
-        const { data: existingUser, error: userCheckErr } = await supabaseClient
-          .from('profiles')
-          .select('id')
-          .eq('username', newUsername)
-          .maybeSingle();
+        const { data: isAvailable, error: userCheckErr } = await supabaseClient
+          .rpc('is_username_available', { p_username: newUsername, p_exclude_uid: user.uid });
         if (userCheckErr) throw userCheckErr;
-        if (existingUser && existingUser.id !== user.uid) {
+        if (isAvailable === false) {
           showToast('That username is already taken. Please choose another.', 'error');
           return;
         }
@@ -2154,14 +2154,11 @@
       }
 
       try {
-        const { data: existingUser, error: checkErr } = await supabaseClient
-          .from('profiles')
-          .select('id')
-          .eq('username', rawUsername)
-          .maybeSingle();
+        const { data: isAvailable, error: checkErr } = await supabaseClient
+          .rpc('is_username_available', { p_username: rawUsername, p_exclude_uid: user.uid });
         if (checkErr) throw checkErr;
 
-        if (existingUser && existingUser.id !== user.uid) {
+        if (isAvailable === false) {
           showOnboardErr('That username is already taken. Please choose another.');
           if (btn) { btn.disabled = false; btn.innerHTML = originalBtnHtml; }
           return;
