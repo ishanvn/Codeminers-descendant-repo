@@ -354,7 +354,14 @@ const IS_PREVIEW_ENV = typeof window !== 'undefined' && (
   || window.location.hostname === '127.0.0.1'
 );
 const REGISTRATION_OPEN_EVENTS = IS_PREVIEW_ENV ? new Set(['Cyber Security Basics']) : new Set();
-const ORGANIZER_EMAILS = new Set(['ishanvn09@gmail.com', 'bavikadic@gmail.com']);
+const ORGANIZER_EMAILS = new Set([
+  'ishanvn09@gmail.com',
+  'bavikadic@gmail.com',
+  'harshilsai.22@gmail.com',
+  'adithrireddy16@gmail.com',
+  'bandiralaritesh@gmail.com'
+]);
+window.ORGANIZER_EMAILS = ORGANIZER_EMAILS;
 
 const resolvedEventCache = {};
 const resolvedEventById = {};

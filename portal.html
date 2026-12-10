@@ -1539,7 +1539,7 @@
   </div><!-- /.page-wrapper -->
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="portal-script.min.js?v=44"></script>
+  <script src="portal-script.min.js?v=45"></script>
   <script>
     // Initialize theme from localStorage immediately to prevent color flash
     (function() {
@@ -1649,7 +1649,9 @@
         const checkinShortcutBtn = document.getElementById('organizer-checkin-btn');
         if (checkinShortcutBtn) {
           const emailLower = (user.email || '').trim().toLowerCase();
-          const isOrganizer = emailLower === 'ishanvn09@gmail.com' || emailLower === 'bavikadic@gmail.com';
+          const isOrganizer = (typeof window.ORGANIZER_EMAILS !== 'undefined' && window.ORGANIZER_EMAILS.has(emailLower))
+            || emailLower === 'ishanvn09@gmail.com'
+            || emailLower === 'bavikadic@gmail.com';
           checkinShortcutBtn.style.display = isOrganizer ? 'inline-flex' : 'none';
         }
 
