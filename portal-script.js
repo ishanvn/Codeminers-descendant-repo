@@ -1641,7 +1641,7 @@ async function processRegistration(btnElement, paymentId = null) {
           await syncEventSeatStatus(eventRecord.title);
           updateRegisteredEventUI();
           setRegStep(1);
-          showToast(`All ${eventSeatStatusCache[eventRecord.id]?.max_capacity || 210} seats for ${eventRecord.title} are now filled.`, 'error', 6000);
+          showToast(`All ${eventSeatStatusCache[eventRecord.id]?.max_capacity || 205} seats for ${eventRecord.title} are now filled.`, 'error', 6000);
           return;
         }
         if (supabaseError.code === '23505' || msg.includes('uq_registrations_event_user') || msg.toLowerCase().includes('duplicate key')) {

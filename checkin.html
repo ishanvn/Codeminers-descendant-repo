@@ -451,18 +451,18 @@
         <div class="stats-grid">
           <div class="stat-tile">
             <div class="stat-tile-label"><i class="fa-solid fa-person-walking-arrow-right"></i> Entered Hall</div>
-            <div class="stat-tile-val" id="stat-entered">0 / 210</div>
+            <div class="stat-tile-val" id="stat-entered">0 / 205</div>
             <div class="stat-tile-sub" id="stat-entered-sub">Unique passes scanned</div>
           </div>
           <div class="stat-tile">
             <div class="stat-tile-label"><i class="fa-solid fa-chair"></i> Empty Seats (Walk-In Cap)</div>
-            <div class="stat-tile-val" id="stat-empty">210</div>
-            <div class="stat-tile-sub">Physical seats still open out of 210</div>
+            <div class="stat-tile-val" id="stat-empty">205</div>
+            <div class="stat-tile-sub">Physical seats still open out of 205</div>
           </div>
           <div class="stat-tile">
             <div class="stat-tile-label"><i class="fa-solid fa-ticket"></i> Online Registered</div>
-            <div class="stat-tile-val" id="stat-registered">0 / 210</div>
-            <div class="stat-tile-sub" id="stat-reg-left">210 registration slots left</div>
+            <div class="stat-tile-val" id="stat-registered">0 / 205</div>
+            <div class="stat-tile-sub" id="stat-reg-left">205 registration slots left</div>
           </div>
           <div class="stat-tile">
             <div class="stat-tile-label"><i class="fa-solid fa-hourglass-half"></i> Registered Pending</div>
@@ -610,7 +610,7 @@
     const CRYPTO_SALT = 'CM_SecretSalt_2026_Key';
     let currentOrganizerUser = null;
     let currentEventId = 'f6666666-6666-6666-6666-666666666666';
-    let currentSeatMax = 210;
+    let currentSeatMax = 205;
     let registrationsList = [];
     let registrationsById = {};
     let registrationsByShortId = {};
@@ -946,7 +946,7 @@
         if (seatRow && seatRow.max_capacity != null) {
           currentSeatMax = Number(seatRow.max_capacity);
         } else {
-          currentSeatMax = 210;
+          currentSeatMax = 205;
         }
 
         if (regRows !== null) {
@@ -1017,7 +1017,7 @@
       const regCount = seatRow && seatRow.registered_count != null
         ? Number(seatRow.registered_count)
         : (lastKnownRegisteredCount != null ? Math.max(lastKnownRegisteredCount, registrationsList.length) : registrationsList.length);
-      const maxCap = currentSeatMax || 210;
+      const maxCap = currentSeatMax || 205;
       const emptyWalkIn = Math.max(0, maxCap - enteredCount);
       const regLeft = Math.max(0, maxCap - regCount);
       const pending = Math.max(0, regCount - enteredCount);
