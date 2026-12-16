@@ -839,3 +839,156 @@ img { max-width: 100%; display: block; }
     display: none;
   }
 }
+
+
+/* ── Apple-Grade Login Hero & Tactile Polish ── */
+body {
+  font-family: 'Plus Jakarta Sans', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@keyframes loginBlurReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.glass-container {
+  animation: loginBlurReveal 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.glass-card {
+  animation: loginBlurReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+  backdrop-filter: blur(12px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
+}
+
+.btn-primary,
+.btn-oauth {
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, border-color 0.2s ease !important;
+}
+
+.btn-primary:active,
+.btn-oauth:active {
+  transform: scale(0.97) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-container,
+  .glass-card {
+    animation: none !important;
+    filter: none !important;
+  }
+}
+
+
+/* ── Apple-Grade Static Radial Mesh & Tactile Login Upgrades ── */
+.ambient-mesh {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(62% 52% at 18% 15%, rgba(197, 155, 39, 0.16) 0%, rgba(197, 155, 39, 0) 68%),
+    radial-gradient(55% 48% at 85% 20%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(60% 55% at 75% 85%, rgba(212, 175, 55, 0.14) 0%, rgba(212, 175, 55, 0) 70%),
+    radial-gradient(50% 45% at 20% 82%, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0) 65%);
+}
+
+.hero-accent {
+  background: linear-gradient(110deg, var(--tech-amber) 0%, #f1c40f 45%, var(--vivid-amber) 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 500;
+}
+
+.hero-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--vivid-amber-deep);
+  background: rgba(197, 155, 39, 0.14);
+  border: 1px solid rgba(197, 155, 39, 0.28);
+}
+
+.hero-pill-badge .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #27ae60;
+  box-shadow: 0 0 0 3px rgba(39, 174, 96, 0.2);
+}
+
+#rotatingPhrase {
+  display: inline-block;
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#rotatingPhrase.is-switching {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(197, 155, 39, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 20px 50px rgba(17, 24, 39, 0.08),
+    0 0 36px rgba(243, 156, 18, 0.14);
+}
+
+.glass-card:hover {
+  border-color: rgba(243, 156, 18, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    var(--shadow-lg),
+    0 0 60px rgba(243, 156, 18, 0.28);
+}
+
+.glass-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    360px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(243, 156, 18, 0.16),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-card:hover::after {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .glass-container {
+    padding: 12px 18px;
+    gap: 10px;
+    margin: 24px auto 18px auto;
+    max-width: calc(100vw - 24px);
+    flex-wrap: wrap;
+  }
+  .hero-pill-badge {
+    display: none;
+  }
+}

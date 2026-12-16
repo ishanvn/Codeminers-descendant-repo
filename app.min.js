@@ -107,89 +107,62 @@ let isOAuthInProgress = false;
 // Particles System
 // ─────────────────────────────────────────────
 function initNetworkCanvas() {
-  const canvas = document.getElementById('network-canvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  let width, height;
-  let particles = [];
-  
-  function initCanvas() {
-    width = canvas.width = window.innerWidth;
-    height = canvas.height = window.innerHeight;
-    
-    particles = [];
-    const numParticles = Math.floor((width * height) / 10000); 
-    
-    for (let i = 0; i < numParticles; i++) {
-      const isLarge = Math.random() > 0.9;
-      particles.push({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        vx: (Math.random() - 0.5) * (isLarge ? 0.2 : 0.6),
-        vy: (Math.random() - 0.5) * (isLarge ? 0.2 : 0.6),
-        radius: isLarge ? Math.random() * 3 + 3.5 : Math.random() * 2.0 + 1.5,
-        isLarge: isLarge
-      });
-    }
+  const container = document.getElementById('line-waves-bg');
+  if (container && typeof window.initLineWaves === 'function') {
+    window.__lineWavesInstance = window.initLineWaves(container, {
+      color1: '#c59b27',
+      color2: '#aa8010',
+      color3: '#d4af37',
+      speed: 0.3,
+      lineCount: window.innerWidth <= 768 ? 48 : 72,
+      lineWidth: 1.3,
+      highlight: 1,
+      warpIntensity: 1,
+      rotation: -33,
+      enableMouseInteraction: true,
+      clickRipple: true,
+      intro: true,
+      lightMode: true,
+      opacity: 0.68
+    });
   }
-  
-  window.addEventListener('resize', initCanvas);
-  initCanvas();
+}
 
-  function drawNetwork() {
-    ctx.clearRect(0, 0, width, height);
-    
-    for (let i = 0; i < particles.length; i++) {
-      let p = particles[i];
-      
-      // Motion
-      p.x += p.vx;
-      p.y += p.vy;
-      
-      // Screen boundaries bounce
-      if (p.x < 0 || p.x > width) p.vx *= -1;
-      if (p.y < 0 || p.y > height) p.vy *= -1;
-      
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      const maxNodeOpacity = p.isLarge ? 0.3 : 0.9; 
-      ctx.fillStyle = `rgba(20, 20, 20, ${maxNodeOpacity})`;
-      ctx.fill();
-    }
-    
-    // Connect nearby particles
-    const connectionDistance = 160;
-    
-    for (let i = 0; i < particles.length; i++) {
-      for (let j = i + 1; j < particles.length; j++) {
-        let p1 = particles[i];
-        let p2 = particles[j];
-        
-        const dx = p1.x - p2.x;
-        const dy = p1.y - p2.y;
-        const distSq = dx * dx + dy * dy;
-        
-        if (distSq < connectionDistance * connectionDistance) {
-          const dist = Math.sqrt(distSq);
-          const baseOpacity = 1 - (dist / connectionDistance);
-          const finalOpacity = baseOpacity * 0.7;
-          
-          if (finalOpacity > 0) {
-            ctx.beginPath();
-            ctx.moveTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y);
-            ctx.strokeStyle = `rgba(20, 20, 20, ${finalOpacity})`;
-            ctx.lineWidth = 0.6;
-            ctx.stroke();
-          }
-        }
-      }
-    }
-    
-    requestAnimationFrame(drawNetwork);
-  }
-  
-  drawNetwork();
+function initRotatingPhrase() {
+  const el = document.getElementById('rotatingPhrase');
+  if (!el) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const phrases = ['2026 Portal', 'Build. Mine. Ship.', 'Collaborate & Win'];
+  let idx = 0;
+  setInterval(() => {
+    if (document.hidden) return;
+    el.classList.add('is-switching');
+    setTimeout(() => {
+      idx = (idx + 1) % phrases.length;
+      el.textContent = phrases[idx];
+      el.classList.remove('is-switching');
+    }, 260);
+  }, 3400);
+}
+
+function initMagneticButtons() {
+  if (!window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  document.querySelectorAll('.btn-primary, .btn-oauth').forEach(btn => {
+    let rafId = null;
+    btn.addEventListener('mousemove', (e) => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const r = btn.getBoundingClientRect();
+        const dx = ((e.clientX - r.left) / r.width - 0.5) * 6;
+        const dy = ((e.clientY - r.top) / r.height - 0.5) * 4;
+        btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      });
+    });
+    btn.addEventListener('mouseleave', () => {
+      btn.style.transform = '';
+    });
+  });
 }
 
 // ─────────────────────────────────────────────
@@ -719,6 +692,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function init() {
   initNetworkCanvas();
+  initRotatingPhrase();
+  initMagneticButtons();
   playEntranceAnimation();
   setupInputAnimations();
   setupButtonAnimations();
@@ -753,53 +728,62 @@ function initLiquidGlassPhysics() {
     }
   }
 
-  // INTERACTIVE TRACKING (MOUSEMOVE / TOUCHMOVE)
-  function handleMove(e) {
-    let clientX, clientY;
-    
-    if (e.touches && e.touches.length) {
-      clientX = e.touches[0].clientX;
-      clientY = e.touches[0].clientY;
-    } else {
-      clientX = e.clientX;
-      clientY = e.clientY;
-    }
+  // INTERACTIVE TRACKING (MOUSEMOVE / TOUCHMOVE) — rAF-throttled
+  let tiltRaf = null;
+  let cachedRect = null;
+  let lastClientX = 0;
+  let lastClientY = 0;
 
-    const rect = card.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    
+  function applyTilt(isTouch) {
+    tiltRaf = null;
+    const rect = cachedRect || card.getBoundingClientRect();
+    const x = lastClientX - rect.left;
+    const y = lastClientY - rect.top;
+
     card.style.setProperty('--mouse-x', `${x}px`);
     card.style.setProperty('--mouse-y', `${y}px`);
 
     const xc = rect.width / 2;
     const yc = rect.height / 2;
-    
-    // Cap rotation to max 3.5 degrees for elegance and stability
     const maxTilt = 3.5;
     const tiltX = Math.max(-maxTilt, Math.min(maxTilt, ((yc - y) / yc) * maxTilt));
     const tiltY = Math.max(-maxTilt, Math.min(maxTilt, ((x - xc) / xc) * maxTilt));
 
     if (shimmer) {
-      const shimmerX = (x / rect.width) * 100;
-      const shimmerY = (y / rect.height) * 100;
-      card.style.setProperty('--shimmer-x', `${shimmerX}%`);
-      card.style.setProperty('--shimmer-y', `${shimmerY}%`);
+      card.style.setProperty('--shimmer-x', `${(x / rect.width) * 100}%`);
+      card.style.setProperty('--shimmer-y', `${(y / rect.height) * 100}%`);
       shimmer.style.opacity = '0.85';
     }
 
-    const isTouch = e.touches !== undefined;
-    const scale = isTouch ? 0.97 : 1.03;
-    
+    const scale = isTouch ? 0.985 : 1.015;
     card.style.transform = `perspective(1000px) rotateX(${tiltX}deg) rotateY(${tiltY}deg) scale(${scale})`;
   }
 
-  // Desktop Mouse Events
+  function handleMove(e) {
+    if (e.touches && e.touches.length) {
+      lastClientX = e.touches[0].clientX;
+      lastClientY = e.touches[0].clientY;
+    } else {
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+    }
+    if (!tiltRaf) {
+      const isTouch = e.touches !== undefined;
+      tiltRaf = requestAnimationFrame(() => applyTilt(isTouch));
+    }
+  }
+
+  card.addEventListener('mouseenter', (e) => {
+    cachedRect = card.getBoundingClientRect();
+    handleActiveStart(e);
+  });
   card.addEventListener('mousemove', handleMove);
-  card.addEventListener('mouseenter', handleActiveStart);
-  card.addEventListener('mouseleave', handleActiveEnd);
+  card.addEventListener('mouseleave', (e) => {
+    cachedRect = null;
+    handleActiveEnd(e);
+  });
   card.addEventListener('mousedown', () => {
-    card.style.transform = 'perspective(1000px) scale(0.97)';
+    card.style.transform = 'perspective(1000px) scale(0.985)';
   });
 
   // Mobile Touch Events

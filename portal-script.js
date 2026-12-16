@@ -141,6 +141,22 @@ let currentUserDoc = null;
 // ─────────────────────────────────────────────────────────────
 const PAGES = ['home', 'about', 'registration', 'participants', 'teams', 'donations', 'contact', 'profile'];
 
+function updateNavActivePill() {
+  const nav = document.getElementById('cloud-nav');
+  const pill = document.getElementById('nav-active-pill');
+  if (!nav || !pill) return;
+  const activeLink = nav.querySelector('.nav-link.active');
+  if (!activeLink) {
+    pill.style.opacity = '0';
+    nav.classList.remove('has-pill');
+    return;
+  }
+  nav.classList.add('has-pill');
+  pill.style.width = `${activeLink.offsetWidth}px`;
+  pill.style.transform = `translate3d(${activeLink.offsetLeft}px, 0, 0)`;
+  pill.style.opacity = '1';
+}
+
 function navigate(page) {
   // Hide all sections
   document.querySelectorAll('.section').forEach(sec => {
@@ -155,10 +171,11 @@ function navigate(page) {
     playSectionAnimation(page);
   }
 
-  // Update nav links
+  // Update nav links & gliding Dynamic Island pill
   document.querySelectorAll('.nav-link[data-page]').forEach(link => {
     link.classList.toggle('active', link.dataset.page === page);
   });
+  updateNavActivePill();
 
   // Trigger Team Sync if visiting Teams page
   if (page === 'teams' && typeof syncTeamSection === 'function') {
@@ -168,6 +185,13 @@ function navigate(page) {
     syncUserRegistrations();
   }
 }
+
+window.addEventListener('DOMContentLoaded', () => {
+  requestAnimationFrame(updateNavActivePill);
+});
+window.addEventListener('resize', () => {
+  requestAnimationFrame(updateNavActivePill);
+});
 
 // ─────────────────────────────────────────────────────────────
 // GSAP SECTION ANIMATIONS
@@ -230,11 +254,13 @@ function playSectionAnimation(page) {
 // EMBER PARTICLE SYSTEM
 // ─────────────────────────────────────────────────────────────
 function initEmbers() {
+  // Replaced continuous ember DOM animations with static CSS radial mesh (.mine-bg) for 60 FPS.
+  return;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const container = document.getElementById('embers');
   if (!container) return;
 
-  const EMBER_COUNT = window.innerWidth < 768 ? 6 : 40;
+  const EMBER_COUNT = window.innerWidth < 768 ? 0 : 12;
 
   for (let i = 0; i < EMBER_COUNT; i++) {
     const ember = document.createElement('div');
@@ -2570,61 +2596,68 @@ function initLiquidGlassPhysics() {
       }
     }
 
-    // INTERACTIVE TRACKING (MOUSEMOVE / TOUCHMOVE)
-    function handleMove(e) {
-      let clientX, clientY;
-      
-      if (e.touches && e.touches.length) {
-        clientX = e.touches[0].clientX;
-        clientY = e.touches[0].clientY;
-      } else {
-        clientX = e.clientX;
-        clientY = e.clientY;
-      }
+    // INTERACTIVE TRACKING (MOUSEMOVE / TOUCHMOVE) — rAF-throttled
+    let tiltRaf = null;
+    let cachedRect = null;
+    let lastClientX = 0;
+    let lastClientY = 0;
 
-      const rect = card.getBoundingClientRect();
-      const x = clientX - rect.left;
-      const y = clientY - rect.top;
-      
-      // Illumination coord variables
+    function applyTilt(isTouch) {
+      tiltRaf = null;
+      const rect = cachedRect || card.getBoundingClientRect();
+      const x = lastClientX - rect.left;
+      const y = lastClientY - rect.top;
+
       card.style.setProperty('--mouse-x', `${x}px`);
       card.style.setProperty('--mouse-y', `${y}px`);
 
-      // 3D rotation angles
       const xc = rect.width / 2;
       const yc = rect.height / 2;
-      
-      // Dynamic tilt cap scaling: smaller cards tilt up to 6 degrees, large form cards tilt subtly at 2.5 degrees max
-      const maxTilt = rect.width > 500 ? 2.5 : 6;
+      const maxTilt = rect.width > 500 ? 2 : 5;
       const tiltX = Math.max(-maxTilt, Math.min(maxTilt, ((yc - y) / yc) * maxTilt));
       const tiltY = Math.max(-maxTilt, Math.min(maxTilt, ((x - xc) / xc) * maxTilt));
 
-      // Shimmer reflection translation
       if (shimmer) {
-        const shimmerX = (x / rect.width) * 100;
-        const shimmerY = (y / rect.height) * 100;
-        card.style.setProperty('--shimmer-x', `${shimmerX}%`);
-        card.style.setProperty('--shimmer-y', `${shimmerY}%`);
+        card.style.setProperty('--shimmer-x', `${(x / rect.width) * 100}%`);
+        card.style.setProperty('--shimmer-y', `${(y / rect.height) * 100}%`);
         shimmer.style.opacity = '0.85';
       }
 
-      const isTouch = e.touches !== undefined;
-      const scale = isTouch ? 0.96 : 1.04;
-      const translateY = isTouch ? 0 : -5;
-      
+      const scale = isTouch ? 0.97 : 1.02;
+      const translateY = isTouch ? 0 : -4;
+
       if (!card.classList.contains('no-tilt')) {
         card.style.transform = `perspective(1000px) rotateX(${tiltX}deg) rotateY(${tiltY}deg) scale(${scale}) translateY(${translateY}px)`;
       }
     }
 
-    // Desktop Mouse Events
+    function handleMove(e) {
+      if (e.touches && e.touches.length) {
+        lastClientX = e.touches[0].clientX;
+        lastClientY = e.touches[0].clientY;
+      } else {
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+      }
+      if (!tiltRaf) {
+        const isTouch = e.touches !== undefined;
+        tiltRaf = requestAnimationFrame(() => applyTilt(isTouch));
+      }
+    }
+
+    card.addEventListener('mouseenter', (e) => {
+      cachedRect = card.getBoundingClientRect();
+      handleActiveStart(e);
+    });
     card.addEventListener('mousemove', handleMove);
-    card.addEventListener('mouseenter', handleActiveStart);
-    card.addEventListener('mouseleave', handleActiveEnd);
+    card.addEventListener('mouseleave', (e) => {
+      cachedRect = null;
+      handleActiveEnd(e);
+    });
     card.addEventListener('mousedown', () => {
       if (blob) blob.classList.add('active');
       if (!card.classList.contains('no-tilt')) {
-        card.style.transform = 'perspective(1000px) scale(0.96) translateY(-2px)';
+        card.style.transform = 'perspective(1000px) scale(0.97) translateY(-2px)';
       }
     });
     card.addEventListener('mouseup', () => {
@@ -4868,3 +4901,76 @@ function payDonationWithRazorpaySDK(amount, name, email) {
     showToast("Failed to load payment gateway. Try again.", "error");
   }
 }
+
+
+// ── Apple-Grade Bento Card Cursor Spotlight (rAF-throttled, fine-pointer only) ──
+(function initBentoSpotlights() {
+  if (!window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const selector = '.achieve-card, .event-card, .mv-card, .team-card, .why-card, .contact-card';
+  let activeCard = null;
+  let rafPending = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  document.addEventListener('pointermove', (e) => {
+    const card = e.target.closest ? e.target.closest(selector) : null;
+    if (!card) {
+      activeCard = null;
+      return;
+    }
+    activeCard = card;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (!rafPending) {
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        if (!activeCard) return;
+        const rect = activeCard.getBoundingClientRect();
+        activeCard.style.setProperty('--spot-x', `${lastX - rect.left}px`);
+        activeCard.style.setProperty('--spot-y', `${lastY - rect.top}px`);
+      });
+    }
+  }, { passive: true });
+})();
+
+
+// ── Subtle Hero Logo Cursor Parallax & Magnetic CTA Pull (fine-pointer, rAF-throttled) ──
+(function initHeroParallaxAndMagnetic() {
+  if (!window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const hero = document.querySelector('.hero');
+  const logo = document.querySelector('.hero-logo');
+  if (hero && logo) {
+    let rafId = null;
+    hero.addEventListener('pointermove', (e) => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const r = hero.getBoundingClientRect();
+        const dx = ((e.clientX - r.left) / r.width - 0.5) * 14;
+        const dy = ((e.clientY - r.top) / r.height - 0.5) * 10;
+        logo.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      });
+    }, { passive: true });
+    hero.addEventListener('pointerleave', () => {
+      logo.style.transform = '';
+    });
+  }
+
+  document.querySelectorAll('.btn-gold, .btn-outline').forEach(btn => {
+    let rafId = null;
+    btn.addEventListener('mousemove', (e) => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const r = btn.getBoundingClientRect();
+        const dx = ((e.clientX - r.left) / r.width - 0.5) * 5;
+        const dy = ((e.clientY - r.top) / r.height - 0.5) * 4;
+        btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      });
+    });
+    btn.addEventListener('mouseleave', () => {
+      btn.style.transform = '';
+    });
+  });
+})();

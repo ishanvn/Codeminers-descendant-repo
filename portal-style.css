@@ -22,8 +22,8 @@
   --text-dim:        rgba(42,46,53,0.40);
   --green-success:   #27ae60;
   --blue-accent:     #2980b9;
-  --font-display:    sans-serif;
-  --font-body:       sans-serif;
+  --font-display:    'Plus Jakarta Sans', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body:       'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --transition-smooth: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   --transition-fast:   all 0.18s ease;
   --radius-sm:  8px;
@@ -156,27 +156,46 @@ input, textarea, select { font-family: inherit; }
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 8px 16px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0.6) 100%);
-  backdrop-filter: blur(28px) saturate(210%);
-  -webkit-backdrop-filter: blur(28px) saturate(210%);
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
   border: 1px solid rgba(197, 155, 39, 0.22);
   border-radius: var(--radius-full);
   box-shadow: 
-    inset 0 1px 1px rgba(255, 255, 255, 0.9),
-    0 10px 32px rgba(0, 0, 0, 0.06);
-  transition: var(--transition-smooth);
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 30px rgba(0, 0, 0, 0.07);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, box-shadow 0.25s ease;
   flex-wrap: nowrap;
   pointer-events: auto;
 }
 
 .cloud-nav.scrolled {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.85) 100%);
-  border-color: rgba(197, 155, 39, 0.35);
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(197, 155, 39, 0.34);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.09);
+}
+
+#nav-active-pill {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  height: calc(100% - 12px);
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, var(--gold-primary) 0%, var(--magma-primary) 100%);
+  box-shadow:
+    0 4px 14px rgba(197, 155, 39, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45);
+  transition: transform 0.42s cubic-bezier(0.34, 1.4, 0.64, 1), width 0.42s cubic-bezier(0.34, 1.4, 0.64, 1), opacity 0.2s ease;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width;
 }
 
 .nav-link {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -186,26 +205,32 @@ input, textarea, select { font-family: inherit; }
   font-weight: 500;
   color: var(--text-muted);
   white-space: nowrap;
-  transition: var(--transition-fast);
-  letter-spacing: 0.02em;
+  transition: color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+  letter-spacing: -0.01em;
 }
 
-.nav-link i { font-size: 13px; }
+.nav-link i { font-size: 13px; transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
 
 .nav-link:hover {
   color: var(--gold-primary);
-  background: rgba(0, 0, 0, 0.03);
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.03);
+  background: rgba(197, 155, 39, 0.07);
+}
+
+.nav-link:active {
+  transform: scale(0.96);
 }
 
 .nav-link.active {
   color: #ffffff;
-  background: linear-gradient(135deg, var(--gold-primary) 0%, var(--magma-primary) 100%);
-  border: 1px solid var(--gold-light);
-  box-shadow: 
-    0 4px 12px rgba(197, 155, 39, 0.22),
-    inset 0 1px 2px rgba(255, 255, 255, 0.5);
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
   font-weight: 600;
+}
+
+.cloud-nav:not(.has-pill) .nav-link.active {
+  background: linear-gradient(135deg, var(--gold-primary) 0%, var(--magma-primary) 100%);
+  box-shadow: 0 4px 12px rgba(197, 155, 39, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.45);
 }
 
 /* ── Page Wrapper & Sections ──────────────────────────────── */
@@ -321,48 +346,43 @@ input, textarea, select { font-family: inherit; }
 
 /* ── iOS 26 Liquid Glass System ───────────────────────────── */
 :root {
-  --liquid-blur-regular: 18px;
+  --liquid-blur-regular: 10px;
   --liquid-blur-clear: 6px;
-  --liquid-saturate-regular: 150%;
+  --liquid-saturate-regular: 135%;
   --liquid-saturate-clear: 120%;
-  --liquid-border-regular: rgba(255, 255, 255, 0.6);
-  --liquid-border-clear: rgba(255, 255, 255, 0.3);
+  --liquid-border-regular: rgba(255, 255, 255, 0.7);
+  --liquid-border-clear: rgba(255, 255, 255, 0.35);
 }
 
 .liquid-glass-regular {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.4) 100%);
-  backdrop-filter: blur(var(--liquid-blur-regular)) saturate(var(--liquid-saturate-regular)) url(#glassRefraction);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.68) 100%);
+  backdrop-filter: blur(var(--liquid-blur-regular)) saturate(var(--liquid-saturate-regular));
   -webkit-backdrop-filter: blur(var(--liquid-blur-regular)) saturate(var(--liquid-saturate-regular));
   border: 1px solid var(--liquid-border-regular);
   box-shadow: 
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.7), 
-    inset 0 -1.5px 1.5px rgba(0, 0, 0, 0.05),
-    0 12px 40px rgba(0, 0, 0, 0.06);
+    inset 0 1px 0 rgba(255, 255, 255, 0.85), 
+    0 12px 36px rgba(0, 0, 0, 0.06);
 }
 
 .liquid-glass-clear {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.02) 0%, rgba(255, 255, 255, 0.01) 100%);
-  backdrop-filter: blur(var(--liquid-blur-clear)) saturate(var(--liquid-saturate-clear));
-  -webkit-backdrop-filter: blur(var(--liquid-blur-clear)) saturate(var(--liquid-saturate-clear));
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
   border: 1px solid var(--liquid-border-clear);
   box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.15), 
-    0 8px 24px rgba(0, 0, 0, 0.25);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22), 
+    0 8px 24px rgba(0, 0, 0, 0.14);
 }
 
-/* ── Unified iOS 26 Liquid Glass Inheritance for Home / About Cards ── */
+/* ── Unified Apple-Grade Frosted Bento Cards (GPU-composited, zero SVG backdrop-filter lag) ── */
 .achieve-card, .event-card, .mv-card, .team-card, .donate-cta {
   position: relative;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.45) 100%) !important;
-  border: 1px solid var(--liquid-border-regular) !important;
-  backdrop-filter: blur(var(--liquid-blur-regular)) saturate(var(--liquid-saturate-regular)) url(#glassRefraction) !important;
-  -webkit-backdrop-filter: blur(var(--liquid-blur-regular)) saturate(var(--liquid-saturate-regular)) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(250, 248, 242, 0.78) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
   box-shadow: 
-    inset 0 1.5px 1.5px rgba(255,255,255,0.85),
-    inset 0 -1.5px 1.5px rgba(0,0,0,0.06),
+    inset 0 1px 0 rgba(255,255,255,0.95),
+    0 1px 2px rgba(42, 46, 53, 0.04),
     var(--shadow-card) !important;
   overflow: hidden;
-  transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.15), border-color 0.3s ease, box-shadow 0.3s ease !important;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.35s ease !important;
   transform-style: preserve-3d;
 }
 
@@ -2561,3 +2581,220 @@ body.theme-inverted .certificate-modal-card {
 
 
 
+
+
+/* ═══════════════════════════════════════════════════════════
+   APPLE-GRADE INTERACTIVE & 60 FPS POLISH
+   ═══════════════════════════════════════════════════════════ */
+
+/* Tight display tracking & smooth typography */
+.hero-title,
+.section-title {
+  letter-spacing: -0.025em;
+}
+
+/* Staggered Blur-In Hero Reveal (runs once on load, GPU-composited) */
+@keyframes appleBlurReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.hero-eyebrow { animation: appleBlurReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hero-title   { animation: appleBlurReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both; }
+.hero-desc    { animation: appleBlurReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both; }
+
+/* Subtle metallic shimmer on hero highlight */
+@keyframes appleShimmer {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.hero-title .gradient-text {
+  background: linear-gradient(110deg, var(--gold-primary) 0%, #f5d061 35%, var(--magma-primary) 65%, var(--gold-primary) 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: appleShimmer 7s linear infinite;
+}
+
+/* Tactile Spring Buttons + Soft Specular Sheen */
+.btn-gold,
+.btn-outline,
+.btn-primary,
+.btn-locked,
+.theme-toggle-bubble {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, border-color 0.2s ease, background-color 0.2s ease !important;
+  will-change: transform;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-gold:hover,
+  .btn-outline:hover,
+  .btn-primary:hover,
+  .theme-toggle-bubble:hover {
+    transform: translate3d(0, -2px, 0) scale(1.015);
+  }
+}
+
+.btn-gold:active,
+.btn-outline:active,
+.btn-primary:active,
+.theme-toggle-bubble:active {
+  transform: translate3d(0, 0, 0) scale(0.97) !important;
+}
+
+/* Cursor-Following Spotlight Bento Cards */
+.achieve-card,
+.event-card,
+.mv-card,
+.team-card,
+.why-card,
+.glass-card,
+.contact-card {
+  --spot-x: 50%;
+  --spot-y: 50%;
+}
+
+.achieve-card::after,
+.event-card::after,
+.mv-card::after,
+.team-card::after,
+.why-card::after,
+.contact-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    340px circle at var(--spot-x) var(--spot-y),
+    rgba(197, 155, 39, 0.14),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .achieve-card:hover::after,
+  .event-card:hover::after,
+  .mv-card:hover::after,
+  .team-card:hover::after,
+  .why-card:hover::after,
+  .contact-card:hover::after {
+    opacity: 1;
+  }
+
+  .achieve-card:hover,
+  .event-card:hover,
+  .mv-card:hover,
+  .team-card:hover,
+  .why-card:hover,
+  .contact-card:hover {
+    transform: translate3d(0, -4px, 0);
+    border-color: rgba(197, 155, 39, 0.42) !important;
+  }
+}
+
+body.theme-inverted .achieve-card::after,
+body.theme-inverted .event-card::after,
+body.theme-inverted .mv-card::after,
+body.theme-inverted .team-card::after,
+body.theme-inverted .why-card::after,
+body.theme-inverted .contact-card::after {
+  background: radial-gradient(
+    360px circle at var(--spot-x) var(--spot-y),
+    rgba(240, 165, 0, 0.18),
+    transparent 65%
+  );
+}
+
+/* Crisp Apple-style Focus Rings */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(197, 155, 39, 0.28) !important;
+}
+
+/* Mobile 390px Polish & Touch Safety */
+@media (max-width: 640px) {
+  .nav-wrapper {
+    max-width: calc(100vw - 16px);
+  }
+  .cloud-nav {
+    padding: 5px 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cloud-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .section-inner {
+    padding: 32px 16px;
+  }
+  .hero {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-eyebrow,
+  .hero-title,
+  .hero-desc,
+  .hero-title .gradient-text {
+    animation: none !important;
+    filter: none !important;
+  }
+  #nav-active-pill {
+    transition: none !important;
+  }
+}
+
+
+/* ── Static CSS Radial Mesh Background & Dock Nav Polish ── */
+.mine-bg {
+  background:
+    radial-gradient(60% 50% at 15% 12%, rgba(197, 155, 39, 0.14) 0%, rgba(197, 155, 39, 0) 68%),
+    radial-gradient(50% 45% at 86% 18%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(58% 52% at 78% 82%, rgba(212, 175, 55, 0.12) 0%, rgba(212, 175, 55, 0) 70%),
+    var(--dark-stone) !important;
+}
+
+body.theme-inverted .mine-bg {
+  background:
+    radial-gradient(60% 50% at 15% 12%, rgba(240, 165, 0, 0.12) 0%, rgba(240, 165, 0, 0) 68%),
+    radial-gradient(55% 48% at 85% 20%, rgba(41, 128, 185, 0.10) 0%, rgba(41, 128, 185, 0) 70%),
+    radial-gradient(58% 52% at 75% 85%, rgba(197, 155, 39, 0.10) 0%, rgba(197, 155, 39, 0) 70%),
+    var(--dark-stone) !important;
+}
+
+/* Desktop Dock-Style Hover Magnification on Nav Links */
+@media (hover: hover) and (pointer: fine) {
+  .cloud-nav .nav-link:hover {
+    transform: translate3d(0, -1px, 0) scale(1.06);
+  }
+  .cloud-nav .nav-link:hover i {
+    transform: scale(1.12);
+  }
+}
+
+.hero-logo {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
