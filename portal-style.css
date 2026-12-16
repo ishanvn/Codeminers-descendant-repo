@@ -59,6 +59,7 @@ input, textarea, select {
 html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
+  background-color: var(--dark-stone);
 }
 
 body {
@@ -87,9 +88,14 @@ input, textarea, select { font-family: inherit; }
 /* ── Ambient Background ───────────────────────────────────── */
 .mine-bg {
   position: fixed;
-  inset: 0;
+  top: -60px;
+  left: 0;
+  right: 0;
+  bottom: -60px;
+  height: calc(100lvh + 120px);
+  min-height: calc(100vh + 120px);
   z-index: 0;
-  background-color: var(--dark-stone-deep) !important;
+  background-color: var(--dark-stone) !important;
 }
 
 .mine-bg::after {
@@ -136,7 +142,7 @@ input, textarea, select { font-family: inherit; }
 /* ── Navigation ───────────────────────────────────────────── */
 .nav-wrapper {
   position: fixed;
-  top: 16px;
+  top: max(14px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 9999;
